@@ -6941,7 +6941,6 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     badge.style.setProperty("max-height",height+"px","important");
     badge.style.setProperty("padding","0 8px","important");
     badge.style.setProperty("margin","0","important");
-    badge.style.setProperty("font-size","11px","important");
     badge.style.setProperty("letter-spacing","-0.25px","important");
     badge.style.setProperty("font-weight","800","important");
     badge.style.setProperty("line-height","1.1","important");
@@ -6952,6 +6951,22 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     badge.style.setProperty("align-items","center","important");
     badge.style.setProperty("justify-content","center","important");
     badge.style.setProperty("flex","0 0 "+width+"px","important");
+    // Adatta il carattere al testo effettivo senza modificare la larghezza del badge.
+    var label=(badge.textContent||"").trim();
+    var available=Math.max(0,badge.clientWidth-16);
+    var fontFamily=getComputedStyle(badge).fontFamily;
+    var canvas=document.createElement("canvas");
+    var ctx=canvas.getContext("2d");
+    var chosen=8;
+    if(ctx){
+      for(var size=16;size>=8;size-=0.5){
+        ctx.font="800 "+size+"px "+fontFamily;
+        var measured=ctx.measureText(label).width+Math.max(0,label.length-1)*0.25;
+        if(measured<=available){chosen=size;break;}
+      }
+    }
+    badge.style.setProperty("font-size",chosen+"px","important");
+    badge.style.setProperty("overflow","hidden","important");
     return true;
   }
   function gifuScheduleAdminBadgeFit(){
