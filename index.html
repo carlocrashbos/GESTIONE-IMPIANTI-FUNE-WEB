@@ -459,6 +459,10 @@
   .calendar-day-mark.holiday { color:#92400e; background:#fef3c7; }
   .day-calendar-info { display:block; min-height:18px; margin-top:3px; font-size:.6875rem; font-weight:700; color:#b91c1c; }
   .day-calendar-info.holiday { color:#92400e; }
+  #printSheetContainer .calendar-print-mark, #previewStack .calendar-print-mark { display:inline-block; margin-left:2px; font-size:5.8pt; line-height:1; font-weight:800; vertical-align:super; letter-spacing:0; }
+  #printSheetContainer .calendar-print-mark.sunday { color:#b91c1c; }
+  #printSheetContainer .calendar-print-mark.holiday { color:#92400e; }
+  #printSheetContainer .calendar-print-legend { display:block; margin-top:2mm; font-size:6.5pt; line-height:1.1; font-weight:600; letter-spacing:0; text-transform:none; }
   .day-list-meta {
     font-size: 0.75rem;
     color: var(--text-muted);
@@ -4173,6 +4177,11 @@ table.excel-sheet th.preview-tend-right {
       if (rowIdx <= daysCount) {
         const dateObj = new Date(actualYear, monthObj.monthIndex, rowIdx);
         const dateStr = formatExcelDate(dateObj);
+        const calendarInfo=getCalendarDayInfo(dateObj);
+        const printCalendarMarks=[
+          calendarInfo.sunday ? '<span class="calendar-print-mark sunday">D</span>' : '',
+          calendarInfo.holiday ? '<span class="calendar-print-mark holiday" title="${escapeHtml(calendarInfo.holiday)}">F</span>' : ''
+        ].join("");
         const rec = getDayRecord(fac, sYear, monthObj.id, rowIdx);
         const selectedMeteo = Array.isArray(rec.meteo) ? rec.meteo : [];
 
@@ -4205,7 +4214,7 @@ table.excel-sheet th.preview-tend-right {
 
         rowsHTML += `
           <tr class="row-day">
-            <td class="cell-date b-left-med preview-date-right edge-data"><span class="date-fit-text">${dateStr}</span></td>
+            <td class="cell-date b-left-med preview-date-right edge-data"><span class="date-fit-text">${dateStr}</span>${printCalendarMarks}</td>
             <td class="cell-num">${escapeHtml(rec.primi)}</td>
             <td class="cell-num b-right-med edge-passaggi">${escapeHtml(rec.passaggi)}</td>
             ${hasTenditrice ? `<td>${escapeHtml(rec.pistone)}</td><td class="b-right-med edge-tenditrice">${escapeHtml(rec.slitta)}</td>` : ""}
@@ -4251,7 +4260,7 @@ table.excel-sheet th.preview-tend-right {
           </colgroup>
           <thead>
             <tr class="row-title">
-              <td colspan="${hasTenditrice ? 15 : 13}">${escapeHtml(headerTitle)}</td>
+              <td colspan="${hasTenditrice ? 15 : 13}">${escapeHtml(headerTitle)}<span class="calendar-print-legend">D = DOMENICA · F = FESTIVITÀ NAZIONALE ITALIANA</span></td>
             </tr>
             <tr class="row-head-1">
               <th rowspan="2" class="merged-v preview-date-right">DATA</th>
