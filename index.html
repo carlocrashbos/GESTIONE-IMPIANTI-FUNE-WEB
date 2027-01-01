@@ -465,6 +465,7 @@
   #printSheetContainer .calendar-print-legend { display:block; margin-top:2mm; font-size:6.5pt; line-height:1.1; font-weight:600; letter-spacing:0; text-transform:none; }
   #printSheetContainer tr.row-day.calendar-sunday > td, #previewStack tr.row-day.calendar-sunday > td { background:#fce4e4!important; -webkit-print-color-adjust:exact!important; print-color-adjust:exact!important; }
   #printSheetContainer tr.row-day.calendar-holiday > td, #previewStack tr.row-day.calendar-holiday > td { background:#fff2b3!important; -webkit-print-color-adjust:exact!important; print-color-adjust:exact!important; }
+  #printSheetContainer .date-holiday-label, #previewStack .date-holiday-label { display:block!important; font-size:4.8pt!important; line-height:1!important; font-weight:700!important; letter-spacing:0!important; white-space:normal!important; text-align:center!important; }
   .day-list-meta {
     font-size: 0.75rem;
     color: var(--text-muted);
@@ -3623,8 +3624,9 @@ table.excel-sheet th.preview-tend-right {
     document.getElementById("daySubLabel").textContent = `${m.name} ${actualYear} • GIORNO ${appState.activeDay}/${daysCount}`;
     const dayCalendarInfo=document.getElementById("dayCalendarInfo");
     if(dayCalendarInfo){
-      dayCalendarInfo.textContent=activeDateInfo.holiday ? `🎉 ${activeDateInfo.holiday}${activeDateInfo.sunday?" · DOMENICA":""}` : (activeDateInfo.sunday ? "🔴 DOMENICA" : "");
+      dayCalendarInfo.textContent=activeDateInfo.holiday ? `🎉 ${activeDateInfo.holiday}` : "";
       dayCalendarInfo.className="day-calendar-info"+(activeDateInfo.holiday?" holiday":"");
+      dayCalendarInfo.style.display=activeDateInfo.holiday?"block":"none";
     }
     document.getElementById("prevDayBtn").disabled = appState.activeDay <= 1;
     document.getElementById("nextDayBtn").disabled = appState.activeDay >= daysCount;
@@ -4179,14 +4181,10 @@ table.excel-sheet th.preview-tend-right {
       if (rowIdx <= daysCount) {
         const dateObj = new Date(actualYear, monthObj.monthIndex, rowIdx);
         const calendarInfo=getCalendarDayInfo(dateObj);
-        const dateBase=formatExcelDate(dateObj);
-        const calendarLabels=[
-          calendarInfo.sunday ? "DOMENICA" : "",
-          calendarInfo.holiday ? calendarInfo.holiday.toLocaleUpperCase("it-IT") : ""
-        ].filter(Boolean);
-        const dateStr=calendarLabels.length
-          ? `${dateBase} [${calendarLabels.join(" / ")}]`
-          : dateBase;
+        const dateStr=formatExcelDate(dateObj);
+        const holidayPrintLabel=calendarInfo.holiday
+          ? `<span class="date-holiday-label">${escapeHtml(calendarInfo.holiday.toLocaleUpperCase("it-IT"))}</span>`
+          : "";
         const rec = getDayRecord(fac, sYear, monthObj.id, rowIdx);
         const selectedMeteo = Array.isArray(rec.meteo) ? rec.meteo : [];
 
@@ -4220,7 +4218,7 @@ table.excel-sheet th.preview-tend-right {
         const calendarRowClass=calendarInfo.holiday ? "calendar-holiday" : (calendarInfo.sunday ? "calendar-sunday" : "");
         rowsHTML += `
           <tr class="row-day ${calendarRowClass}">
-            <td class="cell-date b-left-med preview-date-right edge-data"><span class="date-fit-text">${escapeHtml(dateStr)}</span></td>
+            <td class="cell-date b-left-med preview-date-right edge-data"><span class="date-fit-text">${escapeHtml(dateStr)}</span>${holidayPrintLabel}</td>
             <td class="cell-num">${escapeHtml(rec.primi)}</td>
             <td class="cell-num b-right-med edge-passaggi">${escapeHtml(rec.passaggi)}</td>
             ${hasTenditrice ? `<td>${escapeHtml(rec.pistone)}</td><td class="b-right-med edge-tenditrice">${escapeHtml(rec.slitta)}</td>` : ""}
