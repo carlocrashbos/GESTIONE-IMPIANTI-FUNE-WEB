@@ -3686,11 +3686,16 @@ table.excel-sheet th.preview-tend-right {
     ];
     for (const item of checks) {
       if (!item.checked) continue;
-      if (item.raw === "" || !Number.isFinite(Number(item.raw)) || Number(item.raw) < 0) {
-        alert(`Inserisci i centimetri rilevati alla ${item.label}. Ogni stazione selezionata deve avere il proprio valore.`);
+      if (item.raw === "" || !Number.isSafeInteger(Number(item.raw)) || Number(item.raw) < 0) {
+        alert(`Inserisci un numero intero di centimetri pari o superiore a zero per la ${item.label}.`);
         item.input.focus();
         return;
       }
+    }
+    const m = MONTHS[appState.activeMonthIdx];
+    if (!m || !appState.selectedFacility || !Number.isInteger(Number(appState.seasonYear))) {
+      showToast("Seleziona un impianto e un anno operativo validi prima di salvare la neve.");
+      return;
     }
     const rec = getDayRecord(appState.selectedFacility, Number(appState.seasonYear), m.id, appState.activeDay);
     const meteo=Array.isArray(rec.meteo)?rec.meteo.slice():[];if(!meteo.includes(5))meteo.push(5);meteo.sort((a,b)=>a-b);
