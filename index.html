@@ -6218,6 +6218,21 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
         userLabel.textContent = "AMMINISTRATORE";
         userLabel.dataset.accountType = "admin";
         userLabel.style.display = "inline-flex";
+        userLabel.style.alignItems = "center";
+        userLabel.style.justifyContent = "center";
+        userLabel.style.padding = "7px 11px";
+        userLabel.style.borderRadius = "12px";
+        userLabel.style.background = "#e0f2fe";
+        userLabel.style.border = "1.5px solid #0284c7";
+        userLabel.style.color = "#075985";
+        userLabel.style.fontSize = "clamp(12px,3.2vw,16px)";
+        userLabel.style.fontWeight = "850";
+        userLabel.style.lineHeight = "1.2";
+        userLabel.style.maxWidth = "min(48vw,260px)";
+        userLabel.style.whiteSpace = "normal";
+        userLabel.style.textAlign = "right";
+        userLabel.style.opacity = "1";
+        userLabel.style.visibility = "visible";
       }
       const userLogout = document.getElementById("gifuLogoutBtn");
       if (userLogout) { userLogout.dataset.role = "admin"; userLogout.style.display = "inline-flex"; }
