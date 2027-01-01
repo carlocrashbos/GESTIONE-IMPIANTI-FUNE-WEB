@@ -6003,9 +6003,14 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
         throw new Error(closingResult.data?.error || closingResult.error?.message || "Impossibile leggere l'orario ufficiale di chiusura.");
       }
       window.gifuDailyClosingTime = String(closingResult.data.daily_closing_time || "18:00").slice(0,5);
-      // Carica i dati della stagione selezionata dal server e aggiorna la copia locale.
+      // Carica i dati della stagione selezionata dal server e aggiorna tutte le viste.
       if (archiveIndex.length && typeof window.gifuSyncNow === "function") {
         await window.gifuSyncNow();
+        if (typeof renderAppHeader === "function") renderAppHeader();
+        if (typeof renderMonthChips === "function") renderMonthChips();
+        if (typeof renderDailyForm === "function") renderDailyForm();
+        if (typeof renderDaysList === "function") renderDaysList();
+        if (typeof renderArchive === "function") renderArchive();
       }
       const modal = el("adminModal");
       if (modal) modal.classList.remove("open");
