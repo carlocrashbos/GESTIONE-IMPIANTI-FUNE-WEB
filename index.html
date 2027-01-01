@@ -3379,6 +3379,30 @@ table.excel-sheet th.preview-tend-right {
     return new Date(year, monthIndex + 1, 0).getDate();
   }
 
+  function getEasterSunday(year) {
+    const a=year%19,b=Math.floor(year/100),c=year%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3);
+    const h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);
+    const month=Math.floor((h+l-7*m+114)/31),day=((h+l-7*m+114)%31)+1;
+    return new Date(year,month-1,day);
+  }
+
+  function getItalianNationalHolidayName(dateObj) {
+    const year=dateObj.getFullYear(), month=dateObj.getMonth()+1, day=dateObj.getDate();
+    const fixed={
+      "1-1":"Capodanno","6-1":"Epifania","25-4":"Festa della Liberazione",
+      "1-5":"Festa dei Lavoratori","2-6":"Festa della Repubblica",
+      "15-8":"Ferragosto","1-11":"Tutti i Santi","8-12":"Immacolata Concezione",
+      "25-12":"Natale","26-12":"Santo Stefano"
+    };
+    const key=`${day}-${month}`;
+    if(fixed[key]) return fixed[key];
+    const easter=getEasterSunday(year);
+    if(day===easter.getDate() && month===easter.getMonth()+1) return "Pasqua";
+    const easterMonday=new Date(year,easter.getMonth(),easter.getDate()+1);
+    if(day===easterMonday.getDate() && month===easterMonday.getMonth()+1) return "Lunedì dell'Angelo";
+    return "";
+  }
+
   function calcMonthTotals(fac, seasonYear, monthId) {
     let sumPrimi = 0;
     let sumPassaggi = 0;
@@ -3563,7 +3587,16 @@ table.excel-sheet th.preview-tend-right {
       const dateObj = new Date(actualYear, m.monthIndex, d);
       const opt = document.createElement("option");
       opt.value = d;
-      opt.textContent = formatShortDate(dateObj);
+      const isSunday=dateObj.getDay()===0;
+      const holidayName=getItalianNationalHolidayName(dateObj);
+      const dayLabel=formatShortDate(dateObj);
+      opt.textContent = holidayName
+        ? `${isSunday?"🔴 ":"🎉 "}${dayLabel} — ${holidayName}`
+        : (isSunday ? `🔴 ${dayLabel} — Domenica` : dayLabel);
+      if (isSunday || holidayName) {
+        opt.style.color="#b42318";
+        opt.style.fontWeight="700";
+      }
       if (d === appState.activeDay) opt.selected = true;
       daySelect.appendChild(opt);
     }
