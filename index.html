@@ -4627,19 +4627,6 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
 </style></head><body><div id="previewViewport"><div id="previewStack">${pages}</div></div><script>${viewerScript}<\/script>
 
 
-
-<script>
-/* Registrazione PWA: la cache riguarda solo le risorse statiche dell'app.
-   Sessioni, autenticazione e dati Supabase non vengono memorizzati dal service worker. */
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  window.addEventListener('load', function () {
-    navigator.serviceWorker.register('./sw.js').catch(function (err) {
-      console.warn('Registrazione PWA non riuscita:', err);
-    });
-  });
-}
-<\/script>
-
 </body></html>`;
   }
 
