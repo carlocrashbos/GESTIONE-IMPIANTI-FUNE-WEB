@@ -452,6 +452,13 @@
     font-weight: 700;
     color: var(--text-main);
   }
+  .day-list-item.calendar-sunday { background:#fff7f7; border-left-color:#dc2626; }
+  .day-list-item.calendar-holiday { background:#fff8e8; border-left-color:#d97706; }
+  .calendar-day-mark { display:inline-block; margin-left:7px; padding:2px 7px; border-radius:999px; font-size:.625rem; font-weight:800; vertical-align:middle; }
+  .calendar-day-mark.sunday { color:#b91c1c; background:#fee2e2; }
+  .calendar-day-mark.holiday { color:#92400e; background:#fef3c7; }
+  .day-calendar-info { display:block; min-height:18px; margin-top:3px; font-size:.6875rem; font-weight:700; color:#b91c1c; }
+  .day-calendar-info.holiday { color:#92400e; }
   .day-list-meta {
     font-size: 0.75rem;
     color: var(--text-muted);
@@ -2567,6 +2574,7 @@ table.excel-sheet th.preview-tend-right {
         <div class="day-display">
           <div class="day-display-sub" id="daySubLabel">GIORNO</div>
           <select id="daySelect" class="day-select-inline" aria-label="Seleziona Giorno"></select>
+          <span id="dayCalendarInfo" class="day-calendar-info" aria-live="polite"></span>
         </div>
         <button type="button" class="nav-arrow" id="nextDayBtn" onclick="changeDay(1)" aria-label="Giorno successivo">›</button>
       </div>
@@ -3386,6 +3394,10 @@ table.excel-sheet th.preview-tend-right {
     return new Date(year,month-1,day);
   }
 
+  function getCalendarDayInfo(dateObj) {
+    return {sunday:dateObj.getDay()===0,holiday:getItalianNationalHolidayName(dateObj)};
+  }
+
   function getItalianNationalHolidayName(dateObj) {
     const year=dateObj.getFullYear(), month=dateObj.getMonth()+1, day=dateObj.getDate();
     const fixed={
@@ -3601,7 +3613,13 @@ table.excel-sheet th.preview-tend-right {
       daySelect.appendChild(opt);
     }
 
+    const activeDateInfo=getCalendarDayInfo(new Date(actualYear,m.monthIndex,appState.activeDay));
     document.getElementById("daySubLabel").textContent = `${m.name} ${actualYear} • GIORNO ${appState.activeDay}/${daysCount}`;
+    const dayCalendarInfo=document.getElementById("dayCalendarInfo");
+    if(dayCalendarInfo){
+      dayCalendarInfo.textContent=activeDateInfo.holiday ? `🎉 ${activeDateInfo.holiday}${activeDateInfo.sunday?" · DOMENICA":""}` : (activeDateInfo.sunday ? "🔴 DOMENICA" : "");
+      dayCalendarInfo.className="day-calendar-info"+(activeDateInfo.holiday?" holiday":"");
+    }
     document.getElementById("prevDayBtn").disabled = appState.activeDay <= 1;
     document.getElementById("nextDayBtn").disabled = appState.activeDay >= daysCount;
 
@@ -4098,11 +4116,16 @@ table.excel-sheet th.preview-tend-right {
         : "Nessun dato inserito";
 
       const iconsHTML = (rec.meteo || []).map(wIdx => `<img src="${WEATHER_ICONS[wIdx].src}" alt="M">`).join("");
+      const calendarInfo=getCalendarDayInfo(dateObj);
+      const calendarClass=calendarInfo.holiday?"calendar-holiday":(calendarInfo.sunday?"calendar-sunday":"");
+      const calendarBadge=calendarInfo.holiday
+        ? `<span class="calendar-day-mark holiday">FESTIVITÀ · ${escapeHtml(calendarInfo.holiday)}</span>`
+        : (calendarInfo.sunday ? '<span class="calendar-day-mark sunday">DOMENICA</span>' : "");
 
       html += `
-        <div class="day-list-item ${hasData ? "has-data" : ""}" onclick="openDayFromList(${d})">
+        <div class="day-list-item ${hasData ? "has-data" : ""} ${calendarClass}" onclick="openDayFromList(${d})">
           <div class="day-list-left">
-            <span class="day-list-date">${formatShortDate(dateObj)}</span>
+            <span class="day-list-date">${formatShortDate(dateObj)}${calendarBadge}</span>
             <span class="day-list-meta">${escapeHtml(metaText)}</span>
           </div>
           <div class="day-list-right">${iconsHTML}</div>
