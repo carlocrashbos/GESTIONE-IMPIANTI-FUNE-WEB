@@ -6939,6 +6939,44 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     }
     var logout=$("gifuLogoutBtn");
     if(logout){logout.dataset.role=window.gifuIsAdminPanelSession===true?"admin":"operator";logout.style.display="inline-flex";}
+    // Il badge amministratore deve occupare esattamente lo spazio dei due pulsanti
+    // sottostanti e avere la stessa altezza, misurata sul layout reale del dispositivo.
+    function fitAdminBadgeToButtons(){
+      var badge=$("gifuLoggedUser");
+      var adminButton=logout?.nextElementSibling;
+      if(!badge||!logout||!adminButton||getComputedStyle(logout).display==="none")return;
+      var a=logout.getBoundingClientRect(), b=adminButton.getBoundingClientRect();
+      if(!a.width||!b.width||!a.height||!b.height)return;
+      var parent=logout.parentElement;
+      var gap=6;
+      if(parent){var cs=getComputedStyle(parent);gap=parseFloat(cs.columnGap||cs.gap)||6;}
+      badge.style.setProperty("box-sizing","border-box","important");
+      badge.style.setProperty("width",(a.width+b.width+gap)+"px","important");
+      badge.style.setProperty("height",Math.max(a.height,b.height)+"px","important");
+      badge.style.setProperty("max-width","none","important");
+      badge.style.setProperty("min-width","0","important");
+      badge.style.setProperty("padding","0 8px","important");
+      badge.style.setProperty("font-size",getComputedStyle(logout).fontSize,"important");
+      badge.style.setProperty("line-height","1.1","important");
+      badge.style.setProperty("white-space","nowrap","important");
+      badge.style.setProperty("text-align","center","important");
+      badge.style.setProperty("overflow","hidden","important");
+      badge.style.setProperty("display","inline-flex","important");
+      badge.style.setProperty("align-items","center","important");
+      badge.style.setProperty("justify-content","center","important");
+      badge.style.setProperty("flex","0 0 auto","important");
+    }
+    requestAnimationFrame(fitAdminBadgeToButtons);
+    if(!window.gifuAdminBadgeResizeBound){
+      window.gifuAdminBadgeResizeBound=true;
+      window.addEventListener("resize",()=>requestAnimationFrame(()=>{
+        var badge=$("gifuLoggedUser"),logoutButton=$("gifuLogoutBtn"),adminButton=logoutButton?.nextElementSibling;
+        if(!badge||!logoutButton||!adminButton||getComputedStyle(logoutButton).display==="none")return;
+        var a=logoutButton.getBoundingClientRect(),b=adminButton.getBoundingClientRect(),p=logoutButton.parentElement,cs=p?getComputedStyle(p):null,gap=parseFloat(cs?.columnGap||cs?.gap)||6;
+        badge.style.setProperty("width",(a.width+b.width+gap)+"px","important");
+        badge.style.setProperty("height",Math.max(a.height,b.height)+"px","important");
+      }));
+    }
   }
   async function verifyOperatorSession(c, expectedUser){
     const {data:sessionData,error:sessionError}=await c.auth.getSession();
