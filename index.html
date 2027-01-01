@@ -3119,6 +3119,8 @@ table.excel-sheet th.preview-tend-right {
     savedAgents: [],
     savedNotes: []
   };
+  // Riferimento esplicito condiviso con i moduli amministrativi caricati in script separati.
+  window.gifuAppState = appState;
 
   let toastTimer = null;
   function showToast(msg) {
@@ -5606,7 +5608,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     acquisitionTargetFacility=select ? select.value : "";
     document.getElementById("acquisitionFacilityLabel").textContent=formatAcquisitionFacility(acquisitionTargetFacility)||"Seleziona un impianto";
   }
-  function openAcquisitionModal() {
+  async function openAcquisitionModal() {
+    if (window.gifuAppStateReady) await window.gifuAppStateReady;
     const select=document.getElementById("acquisitionFacilitySelect");
     const facilities=Array.isArray(appState.facilities)?appState.facilities.filter(Boolean):[];
     if(!select) { showToast("Selettore impianto non disponibile"); return; }
@@ -5928,6 +5931,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     return true;
   };
   window.adminEnterApplication = async function () {
+    if (window.gifuAppStateReady) await window.gifuAppStateReady;
     /* Accesso diretto riservato all'amministratore già autenticato con MFA.
        Prima di mostrare la scheda operativa carica i privilegi dal server:
        l'identità grafica "AMMINISTRATORE" da sola non abilita le modifiche. */
@@ -5960,8 +5964,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
         "features.import_records":true
       };
       const closingResult = await client.functions.invoke("gifu-shared-archive", {
-        body:{action:"get_operational_settings",facility_ref:appState.selectedFacility,
-          season_type:appState.selectedSeason,operational_year:Number(appState.seasonYear)}
+        body:{action:"get_operational_settings",facility_ref:window.gifuAppState?.selectedFacility || "admin",
+          season_type:window.gifuAppState?.selectedSeason || "estate",operational_year:Number(window.gifuAppState?.seasonYear)}
       });
       if (closingResult.error || closingResult.data?.success !== true) {
         throw new Error(closingResult.data?.error || closingResult.error?.message || "Impossibile leggere l'orario ufficiale di chiusura.");
@@ -6264,7 +6268,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     const ref=String(facilityRef||"").trim();
     if(!ref)return "";
     // Usa la stessa descrizione mostrata nell'elenco impianti dell'app.
-    const settings=appState?.facilitySettings?.[ref];
+    const settings=window.gifuAppState?.facilitySettings?.[ref];
     if(settings){
       const base=String(settings.name||ref).trim().toUpperCase();
       const station=settings.stationType==="motrice"?"MOTRICE":(settings.stationType==="rinvio"?"RINVIO":"");
@@ -6976,11 +6980,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     finally { btn.disabled=false; }
   };
   window.adminLoadDailyClosingTime=async function(){
+    if (window.gifuAppStateReady) await window.gifuAppStateReady;
     var status=byId("adminDailyClosingStatus"),input=byId("adminDailyClosingTime");
     if(!status||!input)return;
     status.textContent="Lettura dell'orario ufficiale…";status.style.color="#475467";
     try{
-      var r=await window.gifuCloudCall({action:"get_operational_settings",facility_ref:appState.selectedFacility||"admin",season_type:appState.selectedSeason||"estate",operational_year:Number(appState.seasonYear)||new Date().getFullYear()});
+      var r=await window.gifuCloudCall({action:"get_operational_settings",facility_ref:window.gifuAppState?.selectedFacility||"admin",season_type:window.gifuAppState?.selectedSeason||"estate",operational_year:Number(window.gifuAppState?.seasonYear)||new Date().getFullYear()});
       if(!r||r.success!==true||!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(r.daily_closing_time||"")))throw new Error("Supabase non ha restituito un orario valido.");
       input.value=String(r.daily_closing_time).slice(0,5);
       window.gifuDailyClosingTime=input.value;
@@ -6988,6 +6993,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     }catch(e){status.textContent="Lettura da Supabase non riuscita: "+(e.message||"errore di comunicazione");status.style.color="#b42318";}
   };
   window.adminSaveDailyClosingTime=async function(){
+    if (window.gifuAppStateReady) await window.gifuAppStateReady;
     var status=byId("adminDailyClosingStatus"),input=byId("adminDailyClosingTime");
     if(!status||!input)return;
     var candidate=String(input.value||"").trim();
@@ -6996,7 +7002,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     }
     status.textContent="Salvataggio dell'orario su Supabase…";status.style.color="#475467";
     try{
-      var r=await window.gifuCloudCall({action:"set_daily_closing_time",facility_ref:appState.selectedFacility||"admin",season_type:appState.selectedSeason||"estate",operational_year:Number(appState.seasonYear)||new Date().getFullYear(),daily_closing_time:candidate});
+      var r=await window.gifuCloudCall({action:"set_daily_closing_time",facility_ref:window.gifuAppState?.selectedFacility||"admin",season_type:window.gifuAppState?.selectedSeason||"estate",operational_year:Number(window.gifuAppState?.seasonYear)||new Date().getFullYear(),daily_closing_time:candidate});
       var confirmed=String(r?.daily_closing_time||"").slice(0,5);
       if(r?.success!==true||confirmed!==candidate)throw new Error("Supabase non ha confermato il nuovo orario.");
       input.value=confirmed;
