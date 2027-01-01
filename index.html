@@ -6267,6 +6267,14 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       const app = document.querySelector(".android-app");
       if (app) app.scrollIntoView({ block: "start", behavior: "auto" });
       if (typeof renderDailyForm === "function") renderDailyForm();
+      // Seconda misurazione dopo che la schermata principale è stata aggiornata.
+      // Evita che le dimensioni temporanee del login restino applicate al badge.
+      requestAnimationFrame(() => {
+        if (typeof window.gifuFitAdminBadgeToButtons === "function") window.gifuFitAdminBadgeToButtons();
+        setTimeout(() => {
+          if (typeof window.gifuFitAdminBadgeToButtons === "function") window.gifuFitAdminBadgeToButtons();
+        }, 250);
+      });
     } catch (error) {
       window.gifuOperatorPermissions = null;
       status(error?.message || "Impossibile verificare i privilegi amministrativi.", "error");
