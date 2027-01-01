@@ -3480,13 +3480,19 @@ table.excel-sheet th.preview-tend-right {
   // Permessi operativi verificati dal server e applicati anche prima del salvataggio locale.
   window.gifuOperatorPermissions = null;
   async function loadOperatorPermissions(client) {
-    const result = await client.functions.invoke("gifu-shared-archive", {body:{action:"permissions",facility_ref:appState.selectedFacility,season_type:appState.selectedSeason,operational_year:Number(appState.seasonYear)}});
+    // L'utente può entrare prima di aver scelto/configurato un impianto:
+    // l'endpoint richiede comunque riferimenti validi per verificare il ruolo.
+    const facilityRef=String(appState.selectedFacility||"admin");
+    const seasonType=appState.selectedSeason==="inverno"?"inverno":"estate";
+    const parsedYear=Number(appState.seasonYear);
+    const operationalYear=Number.isInteger(parsedYear)&&parsedYear>=2000&&parsedYear<=2099?parsedYear:new Date().getFullYear();
+    const result = await client.functions.invoke("gifu-shared-archive", {body:{action:"permissions",facility_ref:facilityRef,season_type:seasonType,operational_year:operationalYear}});
     if (result.error || result.data?.success !== true || !result.data?.permissions) throw new Error(result.data?.error || result.error?.message || "Impossibile verificare i permessi operativi.");
     // Il ruolo è restituito dal backend come proprietà sorella di permissions:
     // va unito all'oggetto locale, altrimenti localEditAllowed non riconosce admin/co_admin.
     const verifiedPermissions={...result.data.permissions,role:String(result.data.role||"operator")};
     window.gifuOperatorPermissions = verifiedPermissions;
-    const closingResult=await client.functions.invoke("gifu-shared-archive",{body:{action:"get_operational_settings",facility_ref:appState.selectedFacility,season_type:appState.selectedSeason,operational_year:Number(appState.seasonYear)}});
+    const closingResult=await client.functions.invoke("gifu-shared-archive",{body:{action:"get_operational_settings",facility_ref:facilityRef,season_type:seasonType,operational_year:operationalYear}});
     if(closingResult.error||closingResult.data?.success!==true)throw new Error(closingResult.data?.error||closingResult.error?.message||"Impossibile leggere l'orario ufficiale di chiusura.");
     window.gifuDailyClosingTime=String(closingResult.data.daily_closing_time||"18:00").slice(0,5);
     return verifiedPermissions;
@@ -5611,7 +5617,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     document.getElementById("acquisitionFacilityLabel").textContent=formatAcquisitionFacility(acquisitionTargetFacility)||"Seleziona un impianto";
   }
   async function openAcquisitionModal() {
-    if (window.gifuAppStateReady) await window.gifuAppStateReady;
+    // Se il caricamento locale segnala un errore, non lasciare il pulsante senza risposta:
+    // mostra comunque il modulo e consenti all'utente di scegliere/controllare il file.
+    if (window.gifuAppStateReady) {
+      try { await window.gifuAppStateReady; }
+      catch (error) { console.error("Caricamento archivio non completato prima dell'acquisizione:",error); }
+    }
     const select=document.getElementById("acquisitionFacilitySelect");
     const facilities=Array.isArray(appState.facilities)?appState.facilities.filter(Boolean):[];
     if(!select) { showToast("Selettore impianto non disponibile"); return; }
