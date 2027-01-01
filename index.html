@@ -2998,7 +2998,8 @@ table.excel-sheet th.preview-tend-right {
           </div>
         </div>
       </div>
-      <button type="button" class="sheet-action-btn btn-main" onclick="saveSnowModal()">✓ Salva centimetri</button>
+      <p id="snowSaveStatus" role="status" aria-live="polite" style="min-height:1.3em;margin:8px 0;color:var(--danger);"></p>
+      <button type="button" id="snowSaveButton" class="sheet-action-btn btn-main" onclick="saveSnowModal()">✓ Salva centimetri</button>
       <button type="button" class="sheet-action-btn btn-alt" onclick="clearSnowModal()">✕ Elimina quantità</button>
       <button type="button" class="sheet-action-btn btn-alt" onclick="closeSnowModal()">Annulla</button>
     </div>
@@ -3667,8 +3668,14 @@ table.excel-sheet th.preview-tend-right {
     renderDailyForm();
   }
 
-  function saveSnowModal() {
-    if (!localEditAllowed("meteo")) { document.getElementById("snowModal").classList.remove("open"); rejectLocalEdit("meteo"); return; }
+  async function saveSnowModal() {
+    const saveButton = document.getElementById("snowSaveButton");
+    const status = document.getElementById("snowSaveStatus");
+    if (saveButton?.disabled) return;
+    if (!localEditAllowed("meteo")) {
+      rejectLocalEdit("meteo");
+      return;
+    }
     const rinvioChecked = document.getElementById("snowStationRinvio").checked;
     const motriceChecked = document.getElementById("snowStationMotrice").checked;
     const rinvioInput = document.getElementById("snowRinvioInput");
@@ -3687,24 +3694,49 @@ table.excel-sheet th.preview-tend-right {
     for (const item of checks) {
       if (!item.checked) continue;
       if (item.raw === "" || !Number.isSafeInteger(Number(item.raw)) || Number(item.raw) < 0) {
-        alert(`Inserisci un numero intero di centimetri pari o superiore a zero per la ${item.label}.`);
+        alert("Inserisci un numero intero di centimetri pari o superiore a zero per la " + item.label + ".");
         item.input.focus();
         return;
       }
     }
     const m = MONTHS[appState.activeMonthIdx];
     if (!m || !appState.selectedFacility || !Number.isInteger(Number(appState.seasonYear))) {
-      showToast("Seleziona un impianto e un anno operativo validi prima di salvare la neve.");
+      const message = "Seleziona un impianto e un anno operativo validi prima di salvare la neve.";
+      if (status) status.textContent = message;
+      showToast(message);
       return;
     }
     const rec = getDayRecord(appState.selectedFacility, Number(appState.seasonYear), m.id, appState.activeDay);
-    const meteo=Array.isArray(rec.meteo)?rec.meteo.slice():[];if(!meteo.includes(5))meteo.push(5);meteo.sort((a,b)=>a-b);
-    const patch={meteo,neveStazioneRinvio:rinvioChecked,neveStazioneMotrice:motriceChecked,
-      neveRinvioCm:rinvioChecked?String(Number(rinvioRaw)):"",neveMotriceCm:motriceChecked?String(Number(motriceRaw)):"",
-      neveCm:rinvioChecked&&motriceChecked?String(Number(rinvioRaw)+Number(motriceRaw)):(rinvioChecked?String(Number(rinvioRaw)):String(Number(motriceRaw)))};
-    commitSelectedDayPatch(patch).then(()=>{document.getElementById("snowModal").classList.remove("open");renderDailyForm();renderDaysList();showToast("Centimetri di neve salvati separatamente per stazione");}).catch(err=>{document.getElementById("snowModal").classList.remove("open");renderDailyForm();showToast(err.message||"Dati neve non salvati");});
+    const meteo = Array.isArray(rec.meteo) ? rec.meteo.slice() : [];
+    if (!meteo.includes(5)) meteo.push(5);
+    meteo.sort((a,b)=>a-b);
+    const patch = {
+      meteo,
+      neveStazioneRinvio:rinvioChecked,
+      neveStazioneMotrice:motriceChecked,
+      neveRinvioCm:rinvioChecked ? String(Number(rinvioRaw)) : "",
+      neveMotriceCm:motriceChecked ? String(Number(motriceRaw)) : "",
+      neveCm:rinvioChecked && motriceChecked
+        ? String(Number(rinvioRaw) + Number(motriceRaw))
+        : (rinvioChecked ? String(Number(rinvioRaw)) : String(Number(motriceRaw)))
+    };
+    if (saveButton) { saveButton.disabled = true; saveButton.textContent = "Salvataggio in corso…"; }
+    if (status) { status.style.color = "var(--primary)"; status.textContent = "Invio dei centimetri all'archivio centrale…"; }
+    try {
+      await commitSelectedDayPatch(patch);
+      document.getElementById("snowModal").classList.remove("open");
+      renderDailyForm();
+      renderDaysList();
+      showToast("Centimetri di neve salvati su Supabase.");
+    } catch (err) {
+      const message = err?.message || "Salvataggio neve non riuscito. Nessun dato è stato confermato.";
+      if (status) { status.style.color = "var(--danger)"; status.textContent = message; }
+      showToast(message);
+      // Mantiene aperta la scheda e i valori inseriti per consentire un nuovo tentativo.
+    } finally {
+      if (saveButton) { saveButton.disabled = false; saveButton.textContent = "✓ Salva centimetri"; }
+    }
   }
-
   function clearSnowModal() {
     if (!localEditAllowed("meteo")) { document.getElementById("snowModal").classList.remove("open"); rejectLocalEdit("meteo"); return; }
     document.getElementById("snowRinvioInput").value = "";
