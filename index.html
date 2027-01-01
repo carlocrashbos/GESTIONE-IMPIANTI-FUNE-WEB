@@ -6175,6 +6175,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
         if (typeof renderAppHeader === "function") renderAppHeader();
         if (typeof renderMonthChips === "function") renderMonthChips();
       }
+      window.gifuIsAdminPanelSession = true;
       window.gifuOperatorPermissions = {
         role:"admin", read:true, write:true, "pages.daily":true,
         "features.edit_current":true, "features.edit_history":true,
@@ -6215,7 +6216,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       const userLabel = document.getElementById("gifuLoggedUser");
       if (userLabel) {
         userLabel.textContent = "AMMINISTRATORE";
-        userLabel.style.display = "inline";
+        userLabel.dataset.accountType = "admin";
+        userLabel.style.display = "inline-flex";
       }
       const userLogout = document.getElementById("gifuLogoutBtn");
       if (userLogout) { userLogout.dataset.role = "admin"; userLogout.style.display = "inline-flex"; }
@@ -6877,8 +6879,9 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     var who=$("gifuLoggedUser");
     if(who){
       const currentRole=String(window.gifuOperatorPermissions?.role||user?.role||user?.app_role||"").toLowerCase();
-      const isAdministrator=currentRole==="admin"||currentRole==="co_admin"||currentRole==="administrator"||currentRole==="co-administrator";
+      const isAdministrator=window.gifuIsAdminPanelSession===true || who.dataset.accountType==="admin" || currentRole==="admin"||currentRole==="co_admin"||currentRole==="administrator"||currentRole==="co-administrator";
       who.textContent=isAdministrator ? "AMMINISTRATORE" : (user?.full_name || user?.username || "");
+      who.dataset.accountType=isAdministrator?"admin":"operator";
       who.style.display="inline-flex";
       who.style.alignItems="center";
       who.style.padding="7px 11px";
@@ -6894,7 +6897,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       who.style.textAlign="right";
     }
     var logout=$("gifuLogoutBtn");
-    if(logout){logout.dataset.role="operator";logout.style.display="inline-flex";}
+    if(logout){logout.dataset.role=window.gifuIsAdminPanelSession===true?"admin":"operator";logout.style.display="inline-flex";}
   }
   async function verifyOperatorSession(c, expectedUser){
     const {data:sessionData,error:sessionError}=await c.auth.getSession();
@@ -6962,6 +6965,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       var set=await c.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token});
       if(set.error) throw set.error;
       var verifiedUser=await verifyOperatorSession(c,data.user);
+      window.gifuIsAdminPanelSession=false;
       await loadOperatorPermissions(c);
       $("gifuUserPassword").value="";
       if(status){status.textContent="";status.classList.remove("gifu-login-busy","gifu-login-error");status.style.display="none";}
