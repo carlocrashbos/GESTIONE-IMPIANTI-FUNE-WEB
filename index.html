@@ -5961,6 +5961,27 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       // L'amministratore principale è un account tecnico separato dagli account operatore:
       // non deve passare da verify_session / gifu_lookup_login_account.
       await adminLoadUsers(); // verifica sul server che l'utente sia amministratore attivo
+      // Recupera da Supabase gli archivi già esistenti: l'admin non deve dipendere
+      // da un impianto/anno presenti nella memoria locale del singolo dispositivo.
+      const archiveIndexResult = await client.functions.invoke("gifu-shared-archive", {body:{action:"list_archives"}});
+      if (archiveIndexResult.error || archiveIndexResult.data?.success !== true) {
+        throw new Error(archiveIndexResult.data?.error || archiveIndexResult.error?.message || "Impossibile leggere l'elenco degli archivi centrali.");
+      }
+      const archiveIndex = Array.isArray(archiveIndexResult.data.archives) ? archiveIndexResult.data.archives : [];
+      if (archiveIndex.length) {
+        const currentState = window.gifuAppState || {};
+        const preferred = archiveIndex.find(x => x.season_type === currentState.selectedSeason && Number(x.operational_year) === Number(currentState.seasonYear))
+          || archiveIndex[0];
+        currentState.facilities = [...new Set([...(Array.isArray(currentState.facilities)?currentState.facilities:[]), preferred.facility_ref])];
+        currentState.facilitySettings = currentState.facilitySettings && typeof currentState.facilitySettings === "object" ? currentState.facilitySettings : {};
+        if (preferred.facility_settings) currentState.facilitySettings[preferred.facility_ref] = preferred.facility_settings;
+        currentState.selectedFacility = preferred.facility_ref;
+        currentState.selectedSeason = preferred.season_type;
+        currentState.seasonYear = String(preferred.operational_year);
+        window.gifuAppState = currentState;
+        if (typeof renderAppHeader === "function") renderAppHeader();
+        if (typeof renderMonthChips === "function") renderMonthChips();
+      }
       window.gifuOperatorPermissions = {
         role:"admin", read:true, write:true, "pages.daily":true,
         "features.edit_current":true, "features.edit_history":true,
@@ -5982,6 +6003,10 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
         throw new Error(closingResult.data?.error || closingResult.error?.message || "Impossibile leggere l'orario ufficiale di chiusura.");
       }
       window.gifuDailyClosingTime = String(closingResult.data.daily_closing_time || "18:00").slice(0,5);
+      // Carica i dati della stagione selezionata dal server e aggiorna la copia locale.
+      if (archiveIndex.length && typeof window.gifuSyncNow === "function") {
+        await window.gifuSyncNow();
+      }
       const modal = el("adminModal");
       if (modal) modal.classList.remove("open");
       const landing = document.getElementById("gifuStartScreen");
