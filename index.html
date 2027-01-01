@@ -3234,6 +3234,8 @@ table.excel-sheet th.preview-tend-right {
     });
     if (!appState.facilities.includes(appState.selectedFacility)) appState.selectedFacility = appState.facilities[0] || "";
     if (appState.seasonYear !== "" && (!Number.isFinite(Number(appState.seasonYear)) || Number(appState.seasonYear) < 2000 || Number(appState.seasonYear) > 2099)) appState.seasonYear = "";
+    // Aggiorna il riferimento globale dopo il ripristino: loadState può sostituire appState.
+    window.gifuAppState = appState;
     renderAppHeader(); renderMonthChips(); renderDailyForm(); renderDaysList();
     renderArchive(); populateComparisonMonths();
     if (storageMode !== "indexeddb") {
@@ -5614,6 +5616,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     const facilities=Array.isArray(appState.facilities)?appState.facilities.filter(Boolean):[];
     if(!select) { showToast("Selettore impianto non disponibile"); return; }
     select.innerHTML="";
+    if(!facilities.length){
+      const emptyOption=document.createElement("option");
+      emptyOption.value="";
+      emptyOption.textContent="Nessun impianto configurato";
+      select.appendChild(emptyOption);
+    }
     facilities.forEach(value=>{
       const option=document.createElement("option");
       option.value=String(value);
@@ -5626,8 +5634,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     acquisitionTargetFacility=select.value;
     updateAcquisitionFacilityLabel();
     if(!facilities.length) {
-      showToast("Nessun impianto configurato. Crea prima un impianto nell'app.");
-      return;
+      showToast("Nessun impianto configurato: puoi aprire l'acquisizione, ma prima di importare dovrai creare o selezionare un impianto.");
     }
     document.getElementById("acquisitionRowsBody").innerHTML = "";
     document.getElementById("acquisitionRowsSummary").textContent = "Nessun file importato.";
@@ -5963,9 +5970,15 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
         "features.weather_temperature":true, "features.manage_facilities":true,
         "features.import_records":true
       };
+      const currentState = window.gifuAppState || {};
       const closingResult = await client.functions.invoke("gifu-shared-archive", {
-        body:{action:"get_operational_settings",facility_ref:window.gifuAppState?.selectedFacility || "admin",
-          season_type:window.gifuAppState?.selectedSeason || "estate",operational_year:Number(window.gifuAppState?.seasonYear)}
+        body:{
+          action:"get_operational_settings",
+          facility_ref:String(currentState.selectedFacility || "admin"),
+          season_type:currentState.selectedSeason === "inverno" ? "inverno" : "estate",
+          operational_year:Number(currentState.seasonYear) >= 2000 && Number(currentState.seasonYear) <= 2099
+            ? Number(currentState.seasonYear) : new Date().getFullYear()
+        }
       });
       if (closingResult.error || closingResult.data?.success !== true) {
         throw new Error(closingResult.data?.error || closingResult.error?.message || "Impossibile leggere l'orario ufficiale di chiusura.");
