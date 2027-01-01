@@ -6876,7 +6876,9 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     if(activation) activation.classList.add("admin-hidden");
     var who=$("gifuLoggedUser");
     if(who){
-      who.textContent=user?.full_name || user?.username || "";
+      const currentRole=String(window.gifuOperatorPermissions?.role||user?.role||user?.app_role||"").toLowerCase();
+      const isAdministrator=currentRole==="admin"||currentRole==="co_admin"||currentRole==="administrator"||currentRole==="co-administrator";
+      who.textContent=isAdministrator ? "AMMINISTRATORE" : (user?.full_name || user?.username || "");
       who.style.display="inline-flex";
       who.style.alignItems="center";
       who.style.padding="7px 11px";
