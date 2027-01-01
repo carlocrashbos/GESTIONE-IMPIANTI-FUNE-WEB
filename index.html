@@ -4176,12 +4176,15 @@ table.excel-sheet th.preview-tend-right {
     for (let rowIdx = 1; rowIdx <= 31; rowIdx++) {
       if (rowIdx <= daysCount) {
         const dateObj = new Date(actualYear, monthObj.monthIndex, rowIdx);
-        const dateStr = formatExcelDate(dateObj);
         const calendarInfo=getCalendarDayInfo(dateObj);
-        const printCalendarMarks=[
-          calendarInfo.sunday ? '<span class="calendar-print-mark sunday">D</span>' : '',
-          calendarInfo.holiday ? '<span class="calendar-print-mark holiday" title="${escapeHtml(calendarInfo.holiday)}">F</span>' : ''
-        ].join("");
+        const dateBase=formatExcelDate(dateObj);
+        const calendarLabels=[
+          calendarInfo.sunday ? "DOMENICA" : "",
+          calendarInfo.holiday ? calendarInfo.holiday.toLocaleUpperCase("it-IT") : ""
+        ].filter(Boolean);
+        const dateStr=calendarLabels.length
+          ? `${dateBase} [${calendarLabels.join(" / ")}]`
+          : dateBase;
         const rec = getDayRecord(fac, sYear, monthObj.id, rowIdx);
         const selectedMeteo = Array.isArray(rec.meteo) ? rec.meteo : [];
 
@@ -4214,7 +4217,7 @@ table.excel-sheet th.preview-tend-right {
 
         rowsHTML += `
           <tr class="row-day">
-            <td class="cell-date b-left-med preview-date-right edge-data"><span class="date-fit-text">${dateStr}</span>${printCalendarMarks}</td>
+            <td class="cell-date b-left-med preview-date-right edge-data"><span class="date-fit-text">${escapeHtml(dateStr)}</span></td>
             <td class="cell-num">${escapeHtml(rec.primi)}</td>
             <td class="cell-num b-right-med edge-passaggi">${escapeHtml(rec.passaggi)}</td>
             ${hasTenditrice ? `<td>${escapeHtml(rec.pistone)}</td><td class="b-right-med edge-tenditrice">${escapeHtml(rec.slitta)}</td>` : ""}
