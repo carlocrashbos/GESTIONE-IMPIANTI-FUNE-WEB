@@ -2377,6 +2377,27 @@ html.apk-compact-font #printSheetContainer col.col-agente { width:12.5%!importan
 <style id="gifu-admin-direct-entry-style">
   #gifuLoggedUser{font-weight:700;color:#176b9b!important}
 </style>
+<style id="gifu-admin-badge-apk-compact">
+  /* Solo APK/WebView: il badge deve avere la stessa misura compatta del Web,
+     senza andare a capo o allargarsi rispetto ai pulsanti Esci e ADMIN. */
+  html.apk-compact-font #gifuLoggedUser{
+    box-sizing:border-box!important;
+    display:inline-flex!important;
+    width:auto!important;
+    height:auto!important;
+    min-width:0!important;
+    max-width:none!important;
+    padding:7px 11px!important;
+    margin:0!important;
+    font-size:12px!important;
+    line-height:1.2!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:clip!important;
+    text-align:center!important;
+    flex:0 0 auto!important;
+  }
+</style>
 <style id="gifu-admin-remove-all-accordion-symbols">
   /* Rimuove completamente +, − e frecce decorative dai quattro pulsanti. */
   #adminModal .admin-function-grid .admin-accordion > summary::before,
