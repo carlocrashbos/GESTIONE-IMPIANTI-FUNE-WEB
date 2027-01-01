@@ -3552,9 +3552,16 @@ table.excel-sheet th.preview-tend-right {
     // va unito all'oggetto locale, altrimenti localEditAllowed non riconosce admin/co_admin.
     const verifiedPermissions={...result.data.permissions,role:String(result.data.role||"operator")};
     window.gifuOperatorPermissions = verifiedPermissions;
-    const closingResult=await client.functions.invoke("gifu-shared-archive",{body:{action:"get_operational_settings",facility_ref:facilityRef,season_type:seasonType,operational_year:operationalYear}});
-    if(closingResult.error||closingResult.data?.success!==true)throw new Error(closingResult.data?.error||closingResult.error?.message||"Impossibile leggere l'orario ufficiale di chiusura.");
-    window.gifuDailyClosingTime=String(closingResult.data.daily_closing_time||"18:00").slice(0,5);
+    // L'orario di chiusura è un dato ausiliario: se non è disponibile,
+    // non deve impedire l'accesso né generare avvisi durante la navigazione.
+    window.gifuDailyClosingTime="18:00";
+    try{
+      const closingResult=await client.functions.invoke("gifu-shared-archive",{body:{action:"get_operational_settings",facility_ref:facilityRef,season_type:seasonType,operational_year:operationalYear}});
+      if(!closingResult.error&&closingResult.data?.success===true){
+        const value=String(closingResult.data.daily_closing_time||"18:00").slice(0,5);
+        if(/^([01]\\d|2[0-3]):[0-5]\\d$/.test(value))window.gifuDailyClosingTime=value;
+      }
+    }catch(error){console.warn("Orario di chiusura non disponibile; applicato il valore predefinito.",error);}
     return verifiedPermissions;
   }
   function selectedDayIsPast() {
@@ -4084,7 +4091,16 @@ table.excel-sheet th.preview-tend-right {
     const fac=appState.selectedFacility,year=Number(appState.seasonYear),season=appState.selectedSeason,m=MONTHS[appState.activeMonthIdx],day=String(appState.activeDay);
     if(!fac||!Number.isInteger(year)||!m)throw new Error('Impianto o giornata non selezionati.');
     if(typeof window.gifuServerSaveDaily!=="function")throw new Error("Servizio di salvataggio centrale non disponibile.");
-    const result=await window.gifuServerSaveDaily({facility_ref:fac,season_type:season,operational_year:year,month_id:m.id,day,patch,facility_settings:appState.facilitySettings?.[fac]||{}});
+    let result;
+    try{
+      result=await window.gifuServerSaveDaily({facility_ref:fac,season_type:season,operational_year:year,month_id:m.id,day,patch,facility_settings:appState.facilitySettings?.[fac]||{}});
+    }catch(error){
+      const raw=String(error?.message||"");
+      if(/giornata.*chius|giorni.*chius|data.*chius|orario.*chius|modifica.*non.*consent|permess.*(scrivere|modificare|inserire)|not authorized|permission denied/i.test(raw)){
+        throw new Error("Utente non autorizzato a inserire dati nelle giornate chiuse.");
+      }
+      throw error;
+    }
     // Local state is touched only after the server confirms the exact candidate.
     if(typeof window.gifuSetSeasonBucket!=="function")throw new Error("Aggiornamento archivio locale non disponibile.");
     window.gifuSetSeasonBucket(fac,year,season,result.records);
@@ -6797,12 +6813,10 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
    }
    cloudVersions.set(key,saved.version);appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={baseRecords:cloudClone(local),baseVersion:saved.version,conflict:false};await idbPut("main",appState);cloudStatus("Sincronizzazione completata · versione "+saved.version,"ok");
   }catch(e){
-   const message=String(e?.message||"errore");
-   const permissionDenied=/non hai (?:i )?permessi|non hai il permesso|modifica bloccata|accesso negato/i.test(message);
-   // Durante login/ripristino/ricarica automatica non mostrare avvisi di permesso:
-   // nessuna azione è stata richiesta dall'utente. I controlli restano sul server
-   // e l'errore viene mostrato quando un salvataggio richiesto dall'utente è negato.
-   if(!(options.silentPermissionErrors&&permissionDenied))cloudStatus("Sincronizzazione non riuscita: "+message+". Dati locali conservati.","error");
+   // La sincronizzazione automatica di sfondo non deve interrompere la navigazione
+   // con avvisi invasivi. Gli errori di autorizzazione vengono mostrati soltanto
+   // quando l'utente conferma davvero un salvataggio, tramite gifuServerSaveDaily.
+   console.warn("Sincronizzazione automatica non completata; nessun avviso mostrato durante la navigazione.",e);
   }
   finally{cloudBusy=false;if(cloudAgain){cloudAgain=false;cloudSyncCurrent()}}
  }
