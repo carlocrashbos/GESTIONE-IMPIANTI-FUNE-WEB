@@ -3109,9 +3109,19 @@ table.excel-sheet th.preview-tend-right {
   ];
   let MONTHS = ALL_MONTHS.filter(m => m.season === "estate");
   function setSeasonMonths() {
+    appState.selectedSeason = appState.selectedSeason === "inverno" ? "inverno" : "estate";
     MONTHS = ALL_MONTHS.filter(m => m.season === appState.selectedSeason);
     if (appState.activeMonthIdx >= MONTHS.length) appState.activeMonthIdx = 0;
+    // Imposta il tema prima di qualsiasi render, anche al ripristino post-login.
     document.documentElement.dataset.season = appState.selectedSeason;
+    const chromeThemeColor = appState.selectedSeason === "inverno" ? "#0369a1" : "#15803d";
+    let themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (!themeColorMeta) {
+      themeColorMeta = document.createElement("meta");
+      themeColorMeta.name = "theme-color";
+      document.head.appendChild(themeColorMeta);
+    }
+    themeColorMeta.setAttribute("content", chromeThemeColor);
   }
 
 
@@ -5676,13 +5686,20 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     renderComparison();
   });
 
-  document.getElementById("seasonTypeSelect").addEventListener("change", (e) => {
-    appState.selectedSeason = e.target.value === "inverno" ? "inverno" : "estate";
+  document.getElementById("seasonTypeSelect").addEventListener("change", async (e) => {
+    const nextSeason = e.target.value === "inverno" ? "inverno" : "estate";
+    if (nextSeason === appState.selectedSeason) return;
+    appState.selectedSeason = nextSeason;
     appState.activeMonthIdx = 0; appState.activeDay = 1;
     setSeasonMonths(); saveState(); renderAppHeader(); renderMonthChips();
     renderDailyForm(); renderDaysList(); renderArchive(); populateComparisonMonths();
     if (document.getElementById("viewCompare").style.display !== "none") renderComparison();
     showToast(appState.selectedSeason === "estate" ? "Stagione estiva selezionata" : "Stagione invernale selezionata");
+    // Ogni stagione usa un archivio cloud separato: sincronizza quello appena selezionato.
+    if (navigator.onLine && typeof window.gifuSyncNow === "function") {
+      await window.gifuSyncNow({pull:true});
+      renderAppHeader(); renderMonthChips(); renderDailyForm(); renderDaysList(); renderArchive();
+    }
   });
 
   document.getElementById("seasonYearInput").addEventListener("change", (e) => {
@@ -6092,7 +6109,10 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
         currentState.selectedFacility = preferred.facility_ref;
         currentState.selectedSeason = preferred.season_type;
         currentState.seasonYear = String(preferred.operational_year);
+        currentState.activeMonthIdx = 0;
+        currentState.activeDay = 1;
         window.gifuAppState = currentState;
+        if (typeof setSeasonMonths === "function") setSeasonMonths();
         if (typeof renderAppHeader === "function") renderAppHeader();
         if (typeof renderMonthChips === "function") renderMonthChips();
       }
