@@ -6951,8 +6951,10 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       var gap=6;
       if(parent){var cs=getComputedStyle(parent);gap=parseFloat(cs.columnGap||cs.gap)||6;}
       badge.style.setProperty("box-sizing","border-box","important");
-      badge.style.setProperty("width",(a.width+b.width+gap)+"px","important");
-      badge.style.setProperty("height",Math.max(a.height,b.height)+"px","important");
+      var buttonsWidth=a.width+b.width+gap;
+      var buttonsHeight=Math.max(a.height,b.height);
+      badge.style.setProperty("width",Math.min(buttonsWidth,260)+"px","important");
+      badge.style.setProperty("height",buttonsHeight+"px","important");
       badge.style.setProperty("max-width","none","important");
       badge.style.setProperty("min-width","0","important");
       badge.style.setProperty("padding","0 8px","important");
@@ -6973,7 +6975,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
         var badge=$("gifuLoggedUser"),logoutButton=$("gifuLogoutBtn"),adminButton=logoutButton?.nextElementSibling;
         if(!badge||!logoutButton||!adminButton||getComputedStyle(logoutButton).display==="none")return;
         var a=logoutButton.getBoundingClientRect(),b=adminButton.getBoundingClientRect(),p=logoutButton.parentElement,cs=p?getComputedStyle(p):null,gap=parseFloat(cs?.columnGap||cs?.gap)||6;
-        badge.style.setProperty("width",(a.width+b.width+gap)+"px","important");
+        badge.style.setProperty("width",Math.min(a.width+b.width+gap,260)+"px","important");
         badge.style.setProperty("height",Math.max(a.height,b.height)+"px","important");
       }));
     }
