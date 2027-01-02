@@ -6934,6 +6934,21 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   }finally{cloudBusy=false;if(cloudAgain){cloudAgain=false;cloudSyncCurrent();}}
  };
  function cloudClone(v){return v===undefined?undefined:JSON.parse(JSON.stringify(v));}
+ function cloudPopulatedCount(value){
+  let count=0;
+  const walk=v=>{
+   if(v===null||v===undefined)return;
+   if(typeof v==="string"){if(v.trim()!=="")count++;return;}
+   if(typeof v==="number"||typeof v==="boolean"){count++;return;}
+   if(Array.isArray(v)){for(const x of v)walk(x);return;}
+   if(typeof v==="object"){for(const x of Object.values(v))walk(x);}
+  };
+  walk(value);return count;
+ }
+ function cloudLooksLikeMassDataLoss(previous,next){
+  const before=cloudPopulatedCount(previous),after=cloudPopulatedCount(next);
+  return before>=5&&before-after>=3&&after/before<0.8;
+ }
  function cloudMerge3(base,local,remote,path=""){
   const isObj=v=>v&&typeof v==="object"&&!Array.isArray(v);
   if(sameJson(local,base))return {value:cloudClone(remote),conflicts:[]};
@@ -6981,6 +6996,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
        appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={...(meta||{}),conflict:true,remoteVersion:remote.version,conflictPaths:merged.conflicts.slice(0,40)};
        await idbPut("main",appState);cloudStatus("Conflitto su "+merged.conflicts.length+" campo/i: nessun dato è stato sovrascritto.","warn");return;
       }
+      if(cloudLooksLikeMassDataLoss(remoteRecords,merged.value)){appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={...(meta||{}),conflict:true,remoteVersion:remote.version,needsManualReview:true,reason:"possible_mass_data_loss"};await idbPut("main",appState);cloudStatus("Possibile perdita di dati rilevata: caricamento bloccato. Archivio centrale conservato; serve una verifica.","warn");return;}
       const saved=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:merged.value,facility_settings:appState.facilitySettings?.[fac]||remote.facility_settings||{},expected_version:Number(remote.version)||0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
       if(saved.conflict)throw new Error("L'archivio è cambiato ancora durante la riconciliazione. Riprova.");
       setSeasonBucket(fac,year,season,merged.value);cloudVersions.set(key,saved.version);
@@ -6991,7 +7007,9 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       await idbPut("main",appState);cloudStatus("Conflitto iniziale: dati locali e centrali differenti. Nessun dato è stato sovrascritto.","warn");return;
      }
     }else if(localHas){
-     const saved=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:local,facility_settings:appState.facilitySettings?.[fac]||{},expected_version:0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+     const metaBeforeSave=appState.cloudSyncMeta?.[key];
+   if(metaBeforeSave?.baseRecords&&cloudLooksLikeMassDataLoss(metaBeforeSave.baseRecords,local)){appState.cloudSyncMeta[key]={...metaBeforeSave,conflict:true,remoteVersion:expected,needsManualReview:true,reason:"possible_mass_data_loss"};await idbPut("main",appState);cloudStatus("Possibile perdita di dati locali rilevata: invio al server bloccato. Dati centrali non modificati.","warn");return;}
+   const saved=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:local,facility_settings:appState.facilitySettings?.[fac]||{},expected_version:0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
      if(saved.conflict)throw new Error("Archivio creato contemporaneamente da un altro dispositivo. Ricarica prima di continuare.");
      cloudVersions.set(key,saved.version);appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={baseRecords:cloudClone(local),baseVersion:saved.version,conflict:false};await idbPut("main",appState);cloudStatus("Primo caricamento completato · versione "+saved.version,"ok");
     }else{cloudVersions.set(key,0);cloudStatus("Nessun dato centrale per questo impianto e stagione.","warn");}
