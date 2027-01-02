@@ -6796,6 +6796,25 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  const $=id=>document.getElementById(id);
  function db(){if(!window.supabase?.createClient)throw new Error("Servizio di autenticazione non caricato: verifica la connessione.");if(!client)client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});return client;}
  const cloudVersions=new Map();let cloudTimer=null,cloudBusy=false,cloudAgain=false,cloudMessageTimer=null;
+ let realtimeChannel=null,realtimeTopic="",realtimeRefreshTimer=null;
+ async function ensureArchiveRealtime(fac,year,season){
+  const topic="gifu-archive:"+encodeURIComponent(fac)+":"+season+":"+String(year);
+  if(realtimeChannel&&realtimeTopic===topic)return;
+  if(realtimeChannel){try{await db().removeChannel(realtimeChannel)}catch(_){}realtimeChannel=null;realtimeTopic="";}
+  const channel=db().channel(topic,{config:{private:true}});
+  channel.on("broadcast",{event:"archive_changed"},payload=>{
+   const incoming=Number(payload?.payload?.version)||0;
+   const key=currentCloudKey(fac,year,season);
+   if(incoming&&incoming<=(cloudVersions.get(key)||0))return;
+   clearTimeout(realtimeRefreshTimer);
+   realtimeRefreshTimer=setTimeout(()=>cloudSyncCurrent({pull:true,realtime:true}),180);
+  });
+  realtimeChannel=channel;realtimeTopic=topic;
+  channel.subscribe(status=>{
+   if(status==="SUBSCRIBED")console.info("Realtime archivio collegato:",topic);
+   else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")console.warn("Connessione Realtime archivio:",status,topic);
+  });
+ }
  function cloudStatus(message,kind){
   const n=$("gifuCloudSyncStatus");if(!n)return;
   n.replaceChildren();
@@ -6857,6 +6876,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
    const {data:sessionResult,error:sessionError}=await db().auth.getSession();if(sessionError)throw sessionError;if(!sessionResult.session)return;
    const fac=appState.selectedFacility,year=Number(appState.seasonYear),season=appState.selectedSeason;
    if(!fac||!Number.isInteger(year)||!['estate','inverno'].includes(season))return;
+   await ensureArchiveRealtime(fac,year,season);
    const key=currentCloudKey(fac,year,season),local=getSeasonBucket(fac,year,season),localHas=hasSeasonData(local);
    if(options.pull||!cloudVersions.has(key)){
     cloudStatus("Verifica archivio centrale…");
