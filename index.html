@@ -5152,10 +5152,19 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
         const updated=[...(rec.allegati||[]),...additions];
         const bucket=window.gifuGetSeasonBucket?.(fac,sYear,appState.selectedSeason);
         if(!bucket)throw new Error("Archivio locale non disponibile: allegati non salvati.");
-        bucket[m.id]??={};bucket[m.id][day]??={};bucket[m.id][day].allegati=updated;
+        bucket[m.id]??={};bucket[m.id][day]??={};
+        const previousAttachments=Array.isArray(bucket[m.id][day].allegati)?bucket[m.id][day].allegati.slice():[];
         appState.pendingAttachmentUploads=Array.isArray(appState.pendingAttachmentUploads)?appState.pendingAttachmentUploads:[];
+        const previousQueueLength=appState.pendingAttachmentUploads.length;
+        bucket[m.id][day].allegati=updated;
         appState.pendingAttachmentUploads.push(...queued);
-        if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
+        try{
+          if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
+        }catch(storageError){
+          bucket[m.id][day].allegati=previousAttachments;
+          appState.pendingAttachmentUploads.splice(previousQueueLength);
+          throw new Error("Spazio locale insufficiente: allegati non salvati. Libera memoria e riprova.");
+        }
         renderModalAttachments(bucket[m.id][day]);renderInlineAttachments(bucket[m.id][day]);
         cloudStatus("Offline: "+queued.length+" allegato/i conservato/i sul dispositivo, in attesa di caricamento","warn");
         showToast("Allegati salvati in locale · invio al server al ritorno della connessione");
