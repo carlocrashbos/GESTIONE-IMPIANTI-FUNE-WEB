@@ -6953,6 +6953,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   try{
    for(const item of [...queue]){
     if(!navigator.onLine)break;
+    if(item.blocked_reason)continue;
     try{
      const saved=await window.gifuServerSaveDaily(item);
      const remaining=(Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches:[]).filter(x=>x.id!==item.id);
@@ -6971,12 +6972,20 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
      if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
      completed++;
     }catch(error){
-     cloudStatus("Sincronizzazione in attesa: "+(error?.message||"errore server")+". I dati restano sul dispositivo.","warn");
+     const message=String(error?.message||"errore server");
+     if(/giornata firmata dal capo servizio/i.test(message)){
+      const queuedItem=appState.pendingCloudPatches?.find(x=>x.id===item.id);
+      if(queuedItem){queuedItem.blocked_reason="signed_day";queuedItem.blocked_message=message;queuedItem.blocked_at=new Date().toISOString();}
+      try{if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));}catch(storageError){console.error("Impossibile salvare il blocco della modifica offline:",storageError);}
+      cloudStatus("Modifica offline bloccata: la giornata è stata firmata da un altro dispositivo. Il dato è conservato e non verrà inviato automaticamente dopo una riapertura.","warn");
+     }else cloudStatus("Sincronizzazione in attesa: "+message+". I dati restano sul dispositivo.","warn");
      break;
     }
    }
-   const left=Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches.length:0;
+   const pending=Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches:[];
+   const blocked=pending.filter(x=>!!x.blocked_reason).length,left=pending.length;
    if(completed&&left===0)cloudStatus("Sincronizzazione completata · "+completed+" modifiche inviate","ok");
+   else if(blocked)cloudStatus("Sincronizzate "+completed+" modifiche · "+blocked+" modifiche bloccate per firma: conservate sul dispositivo, richiedono verifica amministrativa","warn");
    else if(completed)cloudStatus(completed+" modifiche inviate · "+left+" ancora in attesa","warn");
    if(completed){renderDailyForm();renderDaysList();renderArchive();}
   }finally{gifuPendingFlushBusy=false;}
