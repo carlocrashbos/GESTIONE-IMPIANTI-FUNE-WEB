@@ -5273,15 +5273,40 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     }
   }
 
-  function exportBackupJSON() {
-    const blob = new Blob([JSON.stringify(appState, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `Backup_Completo_Registro_Impianti_${new Date().toISOString().slice(0,10)}.json`;
-    a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    showToast("Backup completo preparato per il download");
+  async function exportBackupJSON() {
+    const backupButton = document.querySelector('#exportModal button[onclick="exportBackupJSON()"]');
+    if (backupButton) { backupButton.disabled = true; backupButton.textContent = "Preparazione backup…"; }
+    try {
+      clearTimeout(saveTimer);
+      await saveQueue;
+      if (dbHandle) await idbPut("main", appState);
+      else localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      if (!navigator.onLine) throw new Error("Per il backup completo serve la connessione: nessun file è stato generato.");
+      const {data:sessionResult,error:sessionError}=await db().auth.getSession();
+      if(sessionError)throw sessionError;
+      if(!sessionResult?.session)throw new Error("Accedi con un account amministratore per esportare anche il backup centrale.");
+      const remote=await cloudCall({action:"backup_export"});
+      if(remote?.success!==true||!remote.backup?.tables||remote.backup.attachments_complete!==true)throw new Error(remote?.error||"Backup centrale non verificato.");
+      const backup={
+        format:"gifu-complete-backup-v1",
+        created_at:new Date().toISOString(),
+        local:{database:"RegistroImpiantiDB",store:"appState",state:appState},
+        server:remote.backup,
+        verification:{local_state_included:true,server_tables_included:Object.keys(remote.backup.tables),attachments_complete:remote.backup.attachments_complete,attachment_count:(remote.backup.attachments||[]).length}
+      };
+      const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});
+      const url=URL.createObjectURL(blob),a=document.createElement("a");
+      a.href=url;a.download=`Backup_Completo_Impianti_A_Fune_${new Date().toISOString().slice(0,10)}.json`;
+      a.style.display="none";document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),30000);
+      showToast("Backup locale + centrale preparato · "+Object.keys(remote.backup.tables).length+" tabelle");
+      alert("Backup completo preparato. Comprende i dati locali e le tabelle centrali. Allegati inclusi: "+(remote.backup.attachments||[]).length+". Verifica che il file sia presente nei Download prima di procedere con qualsiasi reset.");
+    } catch(error) {
+      console.error("Backup completo non riuscito:",error);
+      alert("Backup NON completato. Nessun reset deve essere eseguito.\n\n"+String(error?.message||error));
+    } finally {
+      if(backupButton){backupButton.disabled=false;backupButton.textContent="💾 Salva Backup";}
+    }
   }
 
   async function chooseBackupFile() {
