@@ -2763,13 +2763,9 @@ table.excel-sheet th.preview-tend-right {
     <!-- VISTA 4: ARCHIVIO ANNI -->
     <section id="viewArchive" style="display:none;">
       <div class="archive-panel">
-        <div class="section-heading"><div><h2>Archivio storico stagione</h2><p>Tutti gli anni operativi registrati su questo dispositivo, separati per impianto.</p></div><button class="action-secondary" type="button" onclick="openExportModal()">💾 Backup completo</button></div>
-        <div id="archiveYearsList" class="archive-years"></div><div class="combined-summary-note"><strong>Riepilogo complessivo estate + inverno</strong><p>Le somme combinate sono solo un riepilogo aggiuntivo: non modificano i registri, i totali o i confronti della stagione selezionata.</p><div id="combinedSeasonSummary" class="archive-years"></div></div>
-<div class="reset-app-panel" style="margin-top:24px;padding:16px;border:1px solid #fecaca;border-radius:14px;background:#fff7f7;">
-          <h3 style="margin:0 0 7px;color:#991b1b;font-size:1rem;">🗑️ Ripristino totale dell'app</h3>
-          <p style="margin:0 0 12px;color:#7f1d1d;font-size:0.8125rem;line-height:1.45;">Cancella registrazioni, allegati, archivi storici e impianti personalizzati da questo dispositivo. L'app tornerà alla configurazione iniziale. L'operazione non si può annullare: esporta prima un backup se vuoi conservare i dati.</p>
-
-        </div>
+        <div class="section-heading"><div><h2>Archivio storico</h2><p>Storico delle stagioni effettivamente registrate, suddiviso per impianto.</p></div></div>
+        <div id="archiveYearsList" class="archive-years"></div>
+/div>
       </div>
     </section>
   </div>
@@ -2788,7 +2784,7 @@ table.excel-sheet th.preview-tend-right {
       <span class="nav-tab-icon">📊</span><span>Confronti</span>
     </button>
     <button type="button" class="nav-tab" id="tabArchive" onclick="switchView('archive')">
-      <span class="nav-tab-icon">🗄️</span><span>Archivio</span>
+      <span class="nav-tab-icon">🗄️</span><span>Archivio storico</span>
     </button>
     <button type="button" class="nav-tab" onclick="openExportModal()">
       <span class="nav-tab-icon">🖨️</span><span>Stampa / PDF</span>
@@ -5553,23 +5549,25 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     if (paperYear && !paperYear.dataset.initialized) { paperYear.value = appState.seasonYear || new Date().getFullYear(); paperYear.dataset.initialized = "1"; }
     const target = document.getElementById("archiveYearsList");
     if (!target) return;
-    const years = getStoredYears();
-    const seasonLabel = appState.selectedSeason === "estate" ? "Stagione estiva · Maggio–Ottobre" : "Stagione invernale · Novembre–Aprile";
-    if (!years.length) {
-      target.innerHTML = `<div class="empty-state" style="grid-column:1/-1">Nessuna registrazione storica per la ${seasonLabel.toLowerCase()} di questo impianto. Gli anni compariranno quando inizierai a compilare il registro.</div>`;
-    } else target.innerHTML = years.slice().reverse().map(y => {
-      const t = getYearTotals(appState.selectedFacility,y);
-      const period = appState.selectedSeason === "estate" ? `${y}` : `${y}–${y+1}`;
-      return `<article class="archive-year-card"><h3>${appState.selectedSeason === "estate" ? "Estate" : "Inverno"} ${period}</h3><p>${escapeHtml(getFacilityDisplayTitle(appState.selectedFacility))} · 6 mesi · ${t.days} giornate con dati</p><div class="archive-year-stats"><div><b>${t.primi.toLocaleString('it-IT')}</b><small>Primi ingressi</small></div><div><b>${t.passaggi.toLocaleString('it-IT')}</b><small>Passaggi</small></div></div><button class="action-primary" type="button" onclick="openArchiveYear(${y})">Apri questa stagione</button></article>`;
-    }).join("");
-    const combined = document.getElementById("combinedSeasonSummary");
-    if (combined) {
-      const allYears = [...new Set([...getStoredYears(appState.selectedFacility,"estate"), ...getStoredYears(appState.selectedFacility,"inverno")])].sort((a,b)=>b-a);
-      combined.innerHTML = allYears.length ? allYears.map(y => { const t=getCombinedYearTotals(appState.selectedFacility,y); return `<article class="archive-year-card"><h3>Riepilogo combinato ${y}–${y+1}</h3><p>Estate ${y} + Inverno ${y}–${y+1}</p><div class="archive-year-stats"><div><b>${t.primi.toLocaleString('it-IT')}</b><small>Primi complessivi</small></div><div><b>${t.passaggi.toLocaleString('it-IT')}</b><small>Passaggi complessivi</small></div></div><small style="color:var(--text-muted)">Estate: ${t.summer.passaggi.toLocaleString('it-IT')} · Inverno: ${t.winter.passaggi.toLocaleString('it-IT')}</small></article>`; }).join("") : '<div class="empty-state">Il riepilogo combinato apparirà quando saranno presenti registrazioni estive e/o invernali.</div>';
-    }
+    const facility = appState.selectedFacility;
+    if (!facility) { target.innerHTML = '<div class="empty-state">Seleziona un impianto per consultare lo storico.</div>'; return; }
+    const renderSeason = (season) => {
+      const years = getStoredYears(facility, season).slice().sort((a,b)=>b-a);
+      const label = season === "estate" ? "Stagione estiva" : "Stagione invernale";
+      const range = season === "estate" ? "Maggio – Ottobre" : "Novembre – Aprile";
+      const cards = years.map(year => {
+        const totals = getYearTotals(facility, year, season);
+        const period = season === "estate" ? String(year) : year + "–" + (year+1);
+        return `<article class="archive-year-card"><h3>${label} ${period}</h3><p>${escapeHtml(getFacilityDisplayTitle(facility))} · ${range} · ${totals.days} giornate registrate</p><div class="archive-year-stats"><div><b>${totals.primi.toLocaleString("it-IT")}</b><small>Primi ingressi</small></div><div><b>${totals.passaggi.toLocaleString("it-IT")}</b><small>Passaggi</small></div></div><button class="action-primary" type="button" onclick="openArchiveYear(${year},'${season}')">Apri questa stagione</button></article>`;
+      }).join("");
+      return `<section class="archive-season-group"><div class="section-heading"><div><h3>${label}</h3><p>${range}</p></div></div><div class="archive-years">${cards || '<div class="empty-state">Nessuna stagione registrata.</div>'}</div></section>`;
+    };
+    target.innerHTML = renderSeason("estate") + renderSeason("inverno");
   }
 
-  function openArchiveYear(year) {
+  function openArchiveYear(year, season = appState.selectedSeason) {
+    appState.selectedSeason = season === "inverno" ? "inverno" : "estate";
+    setSeasonMonths();
     appState.seasonYear = Number(year); appState.activeMonthIdx = 0; appState.activeDay = 1;
     saveState(); renderAppHeader(); renderMonthChips(); renderDailyForm(); renderDaysList(); switchView("daily");
     showToast(`${appState.selectedSeason === "estate" ? "Estate" : "Inverno"} ${year} aperto`);
