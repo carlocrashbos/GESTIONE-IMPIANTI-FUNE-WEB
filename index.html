@@ -7075,7 +7075,9 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
      const finalized={...target,storage_bucket:bucketName,object_path:objectPath,pending_upload:false};
      delete finalized.local_id;
      const next=attachments.map(a=>a.local_id===item.id?finalized:a);
-     const saved=await window.gifuServerSaveDaily({facility_ref:item.facility_ref,season_type:item.season_type,operational_year:item.operational_year,month_id:item.month_id,day:String(item.day_id),patch:{allegati:next},facility_settings:appState.facilitySettings?.[item.facility_ref]||{},event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+     item.finalize_event_id=item.finalize_event_id||crypto.randomUUID();
+     if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
+     const saved=await window.gifuServerSaveDaily({facility_ref:item.facility_ref,season_type:item.season_type,operational_year:item.operational_year,month_id:item.month_id,day:String(item.day_id),patch:{allegati:next},facility_settings:appState.facilitySettings?.[item.facility_ref]||{},event_id:item.finalize_event_id,device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
      if(!saved||!Number.isInteger(Number(saved.version)))throw new Error("Il server non ha confermato il salvataggio del riferimento allegato.");
      window.gifuSetSeasonBucket(item.facility_ref,item.operational_year,item.season_type,saved.records||{});
      const localBucket=window.gifuGetSeasonBucket(item.facility_ref,item.operational_year,item.season_type);
@@ -7114,8 +7116,17 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
    const records=cloudClone(remote?.records||{});
    records[args.month_id]??={};records[args.month_id][String(args.day)]??={};
    Object.assign(records[args.month_id][String(args.day)],args.patch||{});
-   // Cache offline solo locale: non inviare mai i byte dei file nell'archivio JSON remoto.
-   for(const days of Object.values(records)){if(!days||typeof days!=="object")continue;for(const record of Object.values(days)){for(const attachment of (Array.isArray(record?.allegati)?record.allegati:[])){if(attachment?.object_path){delete attachment.cachedData;delete attachment.data;}}}}
+   // Local-only queued attachments must never be serialized into the remote archive.
+   // Their upload queue commits them after the binary object has reached private Storage.
+   for(const days of Object.values(records)){
+    if(!days||typeof days!=="object")continue;
+    for(const record of Object.values(days)){
+     if(Array.isArray(record?.allegati)){
+      record.allegati=record.allegati.filter(attachment=>attachment?.pending_upload!==true);
+      for(const attachment of record.allegati){if(attachment?.object_path){delete attachment.cachedData;delete attachment.data;delete attachment.local_id;}}
+     }
+    }
+   }
    const saved=await cloudCall({action:"save",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily",records,facility_settings:remote?.facility_settings||args.facility_settings||{},expected_version:Number(remote?.version)||0,event_id:args.event_id||crypto.randomUUID(),device_label:args.device_label||(navigator.userAgent||"Dispositivo").slice(0,160)});
    // Never treat a version conflict or incomplete server response as a successful queue delivery.
    if(saved?.conflict===true||saved?.success!==true)throw new Error("Archivio modificato da un altro dispositivo. La modifica resta in attesa; riprova dopo la riconciliazione.");
