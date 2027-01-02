@@ -4274,7 +4274,8 @@ table.excel-sheet th.preview-tend-right {
       throw error;
     }
     if(typeof window.gifuSetSeasonBucket!=="function")throw new Error("Aggiornamento archivio locale non disponibile.");
-    window.gifuSetSeasonBucket(fac,year,season,result.records);
+    const localRecords=cloudClone(result.records||{});localRecords[m.id]??={};localRecords[m.id][day]??={};Object.assign(localRecords[m.id][day],patch);
+    window.gifuSetSeasonBucket(fac,year,season,localRecords);
     if(result.facility_settings)appState.facilitySettings[fac]=result.facility_settings;
     const key=[fac,year,season].join("|");
     appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={baseRecords:JSON.parse(JSON.stringify(result.records)),baseVersion:Number(result.version)||0,conflict:false};
@@ -5165,8 +5166,15 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     const sYear = Number(appState.seasonYear);
     const rec = getDayRecord(appState.selectedFacility, sYear, m.id, appState.activeDay);
     if(Array.isArray(rec.allegati)){
+      const target=rec.allegati[idx];if(target?.object_path&&!navigator.onLine){showToast("Per eliminare un allegato archiviato sul server serve la connessione.");return;}
       const next=rec.allegati.slice();next.splice(idx,1);
-      commitSelectedDayPatch({allegati:next}).then(()=>{const updated=getDayRecord(appState.selectedFacility,sYear,m.id,appState.activeDay);renderModalAttachments(updated);renderInlineAttachments(updated);showToast("Allegato rimosso");}).catch(err=>showToast(err.message||"Allegato non rimosso"));
+      commitSelectedDayPatch({allegati:next}).then(async()=>{
+        if(target?.object_path){
+          try{const deleted=await window.gifuCloudCall({action:"attachment_delete",facility_ref:appState.selectedFacility,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:String(appState.activeDay),object_path:target.object_path,page:"daily",device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});if(!deleted?.success)throw new Error("File non eliminato dal server.");}
+          catch(error){showToast("Riferimento rimosso, ma file da verificare: "+(error.message||"errore Storage"));return;}
+        }
+        const updated=getDayRecord(appState.selectedFacility,sYear,m.id,appState.activeDay);renderModalAttachments(updated);renderInlineAttachments(updated);showToast("Allegato rimosso");
+      }).catch(err=>showToast(err.message||"Allegato non rimosso"));
     }
   }
 
@@ -6921,7 +6929,14 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  function currentCloudKey(fac,year,season){return [fac,year,season].join("|");}
  function getSeasonBucket(fac,year,season){return appState.records?.[fac]?.[String(year)]?.[season]||{};}
  function hasSeasonData(value){return !!value&&typeof value==="object"&&Object.keys(value).length>0;}
- function setSeasonBucket(fac,year,season,value){appState.records??={};appState.records[fac]??={};appState.records[fac][String(year)]??={};appState.records[fac][String(year)][season]=value&&typeof value==="object"?value:{};}
+ function setSeasonBucket(fac,year,season,value){
+  appState.records??={};appState.records[fac]??={};appState.records[fac][String(year)]??={};
+  const previous=getSeasonBucket(fac,year,season)||{},next=value&&typeof value==="object"?value:{};
+  const cache=new Map();
+  for(const days of Object.values(previous)){if(!days||typeof days!=="object")continue;for(const rec of Object.values(days)){for(const att of (Array.isArray(rec?.allegati)?rec.allegati:[])){if(att?.object_path&&att.cachedData)cache.set(att.object_path,att.cachedData);}}}
+  for(const days of Object.values(next)){if(!days||typeof days!=="object")continue;for(const rec of Object.values(days)){for(const att of (Array.isArray(rec?.allegati)?rec.allegati:[])){if(att?.object_path&&!att.cachedData&&cache.has(att.object_path))att.cachedData=cache.get(att.object_path);}}}
+  appState.records[fac][String(year)][season]=next;
+}
  window.gifuSetSeasonBucket=setSeasonBucket;
  function sameJson(a,b){try{return JSON.stringify(a??{})===JSON.stringify(b??{})}catch(_){return false}}
  async function cloudCall(body){const c=db();const {data,error}=await c.functions.invoke("gifu-shared-archive",{body});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);if(data&&Array.isArray(data.signatures)){const map={...(appState.dailySignatures||{})};for(const item of data.signatures){const key=[body.facility_ref,body.season_type,Number(body.operational_year),item.month_id,String(item.day_id)].join("|");map[key]=item;}appState.dailySignatures=map;window.gifuDailySignatureMap=map;try{if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));}catch(e){console.warn("Impossibile salvare localmente lo stato delle firme:",e);}}return data;}
@@ -6991,6 +7006,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
    const records=cloudClone(remote?.records||{});
    records[args.month_id]??={};records[args.month_id][String(args.day)]??={};
    Object.assign(records[args.month_id][String(args.day)],args.patch||{});
+   // Cache offline solo locale: non inviare mai i byte dei file nell'archivio JSON remoto.
+   for(const days of Object.values(records)){if(!days||typeof days!=="object")continue;for(const record of Object.values(days)){for(const attachment of (Array.isArray(record?.allegati)?record.allegati:[])){if(attachment?.object_path){delete attachment.cachedData;delete attachment.data;}}}}
    const saved=await cloudCall({action:"save",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily",records,facility_settings:remote?.facility_settings||args.facility_settings||{},expected_version:Number(remote?.version)||0,event_id:args.event_id||crypto.randomUUID(),device_label:args.device_label||(navigator.userAgent||"Dispositivo").slice(0,160)});
    // Never treat a version conflict or incomplete server response as a successful queue delivery.
    if(saved?.conflict===true||saved?.success!==true)throw new Error("Archivio modificato da un altro dispositivo. La modifica resta in attesa; riprova dopo la riconciliazione.");
