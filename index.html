@@ -2760,12 +2760,11 @@ table.excel-sheet th.preview-tend-right {
       </div>
     </section>
 
-    <!-- VISTA 4: ARCHIVIO ANNI -->
+    <!-- VISTA 4: ARCHIVIO STORICO PER CICLO STAGIONALE -->
     <section id="viewArchive" style="display:none;">
       <div class="archive-panel">
-        <div class="section-heading"><div><h2>Archivio storico</h2><p>Storico delle stagioni effettivamente registrate, suddiviso per impianto.</p></div></div>
+        <div class="section-heading"><div><h2>Archivio storico</h2><p>Stagioni effettivamente registrate, raggruppate per anno operativo e consultabili singolarmente.</p></div></div>
         <div id="archiveYearsList" class="archive-years"></div>
-/div>
       </div>
     </section>
   </div>
@@ -5551,20 +5550,24 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     if (!target) return;
     const facility = appState.selectedFacility;
     if (!facility) { target.innerHTML = '<div class="empty-state">Seleziona un impianto per consultare lo storico.</div>'; return; }
-    const renderSeason = (season) => {
-      const years = getStoredYears(facility, season).slice().sort((a,b)=>b-a);
-      const label = season === "estate" ? "Stagione estiva" : "Stagione invernale";
-      const range = season === "estate" ? "Maggio – Ottobre" : "Novembre – Aprile";
-      const cards = years.map(year => {
-        const totals = getYearTotals(facility, year, season);
-        const period = season === "estate" ? String(year) : year + "–" + (year+1);
-        return `<article class="archive-year-card"><h3>${label} ${period}</h3><p>${escapeHtml(getFacilityDisplayTitle(facility))} · ${range} · ${totals.days} giornate registrate</p><div class="archive-year-stats"><div><b>${totals.primi.toLocaleString("it-IT")}</b><small>Primi ingressi</small></div><div><b>${totals.passaggi.toLocaleString("it-IT")}</b><small>Passaggi</small></div></div><button class="action-primary" type="button" onclick="openArchiveYear(${year},'${season}')">Apri questa stagione</button></article>`;
-      }).join("");
-      return `<section class="archive-season-group"><div class="section-heading"><div><h3>${label}</h3><p>${range}</p></div></div><div class="archive-years">${cards || '<div class="empty-state">Nessuna stagione registrata.</div>'}</div></section>`;
-    };
-    target.innerHTML = renderSeason("estate") + renderSeason("inverno");
+    const summerYears = new Set(getStoredYears(facility,"estate"));
+    const winterYears = new Set(getStoredYears(facility,"inverno"));
+    const cycleYears = [...new Set([...summerYears,...winterYears])].sort((a,b)=>b-a);
+    if (!cycleYears.length) { target.innerHTML = '<div class="empty-state">Non risultano stagioni con registrazioni effettive per questo impianto.</div>'; return; }
+    const facilityName = escapeHtml(getFacilityDisplayTitle(facility));
+    target.innerHTML = cycleYears.map(year => {
+      const cards = [];
+      if (summerYears.has(year)) {
+        const t = getYearTotals(facility,year,"estate");
+        cards.push(`<article class="archive-year-card"><h3>Estate ${year}</h3><p>${facilityName} · Maggio–Ottobre · ${t.days} giornate registrate</p><div class="archive-year-stats"><div><b>${t.primi.toLocaleString("it-IT")}</b><small>Primi ingressi</small></div><div><b>${t.passaggi.toLocaleString("it-IT")}</b><small>Passaggi</small></div></div><button class="action-primary" type="button" onclick="openArchiveYear(${year},'estate')">Apri Estate ${year}</button></article>`);
+      }
+      if (winterYears.has(year)) {
+        const t = getYearTotals(facility,year,"inverno");
+        cards.push(`<article class="archive-year-card"><h3>Inverno ${year}–${year+1}</h3><p>${facilityName} · Novembre–Aprile · ${t.days} giornate registrate</p><div class="archive-year-stats"><div><b>${t.primi.toLocaleString("it-IT")}</b><small>Primi ingressi</small></div><div><b>${t.passaggi.toLocaleString("it-IT")}</b><small>Passaggi</small></div></div><button class="action-primary" type="button" onclick="openArchiveYear(${year},'inverno')">Apri Inverno ${year}–${year+1}</button></article>`);
+      }
+      return `<section class="archive-season-group" style="grid-column:1/-1;margin-bottom:14px"><div class="section-heading"><div><h3>Stagioni ${year}–${year+1}</h3><p>Estate ${year} e inverno ${year}–${year+1}, quando presenti</p></div></div><div class="archive-years">${cards.join("")}</div></section>`;
+    }).join("");
   }
-
   function openArchiveYear(year, season = appState.selectedSeason) {
     appState.selectedSeason = season === "inverno" ? "inverno" : "estate";
     setSeasonMonths();
