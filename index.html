@@ -6990,7 +6990,10 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   cloudBusy=true;clearTimeout(cloudTimer);
   try{
    const remoteResult=await cloudCall({action:"get",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily"});
-   const remote=remoteResult.archive,records=cloudClone(remote?.records||{});
+   const remote=remoteResult.archive;
+   const signatureKey=[args.facility_ref,args.season_type,Number(args.operational_year),args.month_id,String(args.day)].join("|");
+   if(window.gifuDailySignatureMap?.[signatureKey]?.action==="signed")throw new Error("Giornata firmata dal Capo Servizio su un altro dispositivo: modifica non sincronizzata. Chiedi all’amministratore di riaprire la giornata.");
+   const records=cloudClone(remote?.records||{});
    records[args.month_id]??={};records[args.month_id][String(args.day)]??={};
    Object.assign(records[args.month_id][String(args.day)],args.patch||{});
    const saved=await cloudCall({action:"save",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily",records,facility_settings:remote?.facility_settings||args.facility_settings||{},expected_version:Number(remote?.version)||0,event_id:args.event_id||crypto.randomUUID(),device_label:args.device_label||(navigator.userAgent||"Dispositivo").slice(0,160)});
