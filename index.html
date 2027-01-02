@@ -7261,7 +7261,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
    await cloudSyncCurrent();
   },1800);
  };
- window.gifuSyncNow=async function(){await gifuFlushPendingCloudPatches();return cloudSyncCurrent({pull:true})};
+ window.gifuSyncNow=async function(){await gifuFlushPendingCloudPatches();await gifuFlushPendingAttachmentUploads();return cloudSyncCurrent({pull:true})};
  setTimeout(async()=>{await gifuFlushPendingCloudPatches();await gifuFlushPendingAttachmentUploads();},1800);
  window.addEventListener("online",async()=>{await gifuFlushPendingCloudPatches();await gifuFlushPendingAttachmentUploads();await cloudSyncCurrent({pull:true,silentPermissionErrors:true});});
 
@@ -7439,7 +7439,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       if(status){status.textContent="";status.classList.remove("gifu-login-busy","gifu-login-error");status.style.display="none";}
       if(accessProgress)accessProgress.classList.remove("gifu-access-progress-visible");
       appVisible(verifiedUser);
-      setTimeout(()=>cloudSyncCurrent({pull:true,silentPermissionErrors:true}),350);
+      setTimeout(()=>window.gifuSyncNow(),350);
     }catch(e){
       try{await rejectOperatorSession(db());}catch(_){}
       if(accessProgress)accessProgress.classList.remove("gifu-access-progress-visible");
@@ -7541,7 +7541,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     if(status) status.textContent="";
     const name=verifiedUser.full_name || verifiedUser.username;
     appVisible(verifiedUser);
-    setTimeout(()=>cloudSyncCurrent({pull:true,silentPermissionErrors:true}),350);
+    setTimeout(()=>window.gifuSyncNow(),350);
     const loginBox=$("gifuUserLoginBox");
     if(loginBox) loginBox.classList.add("admin-hidden");
     const successName=$("gifuActivationSuccessName");
@@ -7832,7 +7832,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       await window.gifuLoadOperatorPermissions(c);
       window.gifuAppVisible(user);
       const status=$("gifuUserLoginStatus");if(status)status.textContent="";
-      if(typeof window.gifuCloudSyncCurrent==="function")setTimeout(()=>window.gifuCloudSyncCurrent({pull:true,silentPermissionErrors:true}),350);
+      if(typeof window.gifuCloudSyncCurrent==="function")setTimeout(()=>window.gifuSyncNow(),350);
       return true;
     }catch(e){
       const status=$("gifuUserLoginStatus");
