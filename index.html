@@ -6122,6 +6122,24 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     if (error) throw error;
     return data;
   }
+  // Usa la stessa istanza Supabase dell'area amministratore anche per le operazioni protette.
+  window.gifuAdminCloudCall = async function (body) {
+    const c = getClient();
+    const { data: sessionData, error: sessionError } = await c.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!sessionData?.session) throw new Error("Sessione amministratore scaduta. Riapri l'area amministratore.");
+    const { data: aal, error: aalError } = await c.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aalError) throw aalError;
+    if (aal.currentLevel !== "aal2") throw new Error("La sessione amministratore non risulta verificata con MFA. Riapri l'area amministratore e completa la verifica.");
+    const { data, error } = await c.functions.invoke("gifu-shared-archive", { body });
+    if (error) {
+      let detail = error.message || "Errore della funzione archivio.";
+      try { const payload = await error.context?.clone?.().json(); if (payload?.error) detail = payload.error; } catch (_) {}
+      throw new Error(detail);
+    }
+    if (data?.error) throw new Error(data.error);
+    return data;
+  };
   async function startAdminSession() {
     const c = getClient();
     const { data: sessionData, error: sessionError } = await c.auth.getSession();
@@ -6892,7 +6910,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  function setSeasonBucket(fac,year,season,value){appState.records??={};appState.records[fac]??={};appState.records[fac][String(year)]??={};appState.records[fac][String(year)][season]=value&&typeof value==="object"?value:{};}
  window.gifuSetSeasonBucket=setSeasonBucket;
  function sameJson(a,b){try{return JSON.stringify(a??{})===JSON.stringify(b??{})}catch(_){return false}}
- async function cloudCall(body){const c=db();const {data,error}=await c.functions.invoke("gifu-shared-archive",{body});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);return data;}
+ async function cloudCall(body){if(["backup_export","backup_restore","reset_operational_scope"].includes(body?.action)&&typeof window.gifuAdminCloudCall==="function")return await window.gifuAdminCloudCall(body);const c=db();const {data,error}=await c.functions.invoke("gifu-shared-archive",{body});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);return data;}
  window.gifuCloudCall=cloudCall;
  window.gifuServerSaveDaily=async function(args){
   if(!navigator.onLine)throw new Error("Connessione al server assente: nessuna modifica è stata salvata.");
