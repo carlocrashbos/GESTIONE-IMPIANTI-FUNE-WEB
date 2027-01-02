@@ -7004,6 +7004,15 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
 }
  window.gifuSetSeasonBucket=setSeasonBucket;
  function sameJson(a,b){try{return JSON.stringify(a??{})===JSON.stringify(b??{})}catch(_){return false}}
+ function samePatchValue(field,a,b){
+  if(field!=="allegati")return sameJson(a,b);
+  const clean=value=>(Array.isArray(value)?value:[]).map(item=>{
+   if(!item||typeof item!=="object"||Array.isArray(item))return item;
+   const copy={...item};delete copy.cachedData;delete copy.data;delete copy.local_id;delete copy.pending_upload;
+   return copy;
+  });
+  return sameJson(clean(a),clean(b));
+ }
  async function cloudCall(body){const c=db();let payload=body;if(body?.action==="save"&&body.records){const records=cloudClone(body.records);for(const days of Object.values(records)){if(!days||typeof days!=="object")continue;for(const record of Object.values(days)){for(const attachment of (Array.isArray(record?.allegati)?record.allegati:[])){if(attachment?.object_path){delete attachment.cachedData;delete attachment.data;}}}}payload={...body,records};}const {data,error}=await c.functions.invoke("gifu-shared-archive",{body:payload});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);if(data&&Array.isArray(data.signatures)){const map={...(appState.dailySignatures||{})};for(const item of data.signatures){const key=[body.facility_ref,body.season_type,Number(body.operational_year),item.month_id,String(item.day_id)].join("|");map[key]=item;}appState.dailySignatures=map;window.gifuDailySignatureMap=map;try{if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));}catch(e){console.warn("Impossibile salvare localmente lo stato delle firme:",e);}}return data;}
  window.gifuCloudCall=cloudCall;
  window.gifuGetSeasonBucket=getSeasonBucket;
@@ -7064,10 +7073,18 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     }
    }
    const pending=Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches:[];
-   const blocked=pending.filter(x=>!!x.blocked_reason).length,left=pending.length;
+   const signedBlocked=pending.filter(x=>x.blocked_reason==="signed_day").length;
+   const conflictBlocked=pending.filter(x=>x.blocked_reason==="concurrent_edit").length;
+   const otherBlocked=pending.filter(x=>!!x.blocked_reason&&!["signed_day","concurrent_edit"].includes(x.blocked_reason)).length;
+   const blocked=signedBlocked+conflictBlocked+otherBlocked,left=pending.length;
    if(completed&&left===0)cloudStatus("Sincronizzazione completata · "+completed+" modifiche inviate","ok");
-   else if(blocked)cloudStatus("Sincronizzate "+completed+" modifiche · "+blocked+" modifiche bloccate per firma: conservate sul dispositivo, richiedono verifica amministrativa","warn");
-   else if(completed)cloudStatus(completed+" modifiche inviate · "+left+" ancora in attesa","warn");
+   else if(blocked){
+    const details=[];
+    if(signedBlocked)details.push(signedBlocked+" bloccate per firma");
+    if(conflictBlocked)details.push(conflictBlocked+" in conflitto tra dispositivi");
+    if(otherBlocked)details.push(otherBlocked+" da verificare");
+    cloudStatus("Sincronizzate "+completed+" modifiche · "+details.join(" · ")+". Dati conservati sul dispositivo; serve una verifica.","warn");
+   }else if(completed)cloudStatus(completed+" modifiche inviate · "+left+" ancora in attesa","warn");
    if(completed){renderDailyForm();renderDaysList();renderArchive();}
   }finally{gifuPendingFlushBusy=false;}
  }
@@ -7160,7 +7177,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
      const baseValue=Object.prototype.hasOwnProperty.call(basePatch,field)?basePatch[field]:null;
      const remoteValue=currentDay[field]??null;
      const intendedValue=args.patch[field]??null;
-     if(!sameJson(remoteValue,baseValue)&&!sameJson(remoteValue,intendedValue))changed.push(field);
+     if(!samePatchValue(field,remoteValue,baseValue)&&!samePatchValue(field,remoteValue,intendedValue))changed.push(field);
     }
     if(changed.length)throw new Error("Conflitto multi-dispositivo: "+changed.join(", ")+ " è stato modificato anche su un altro dispositivo. La tua modifica resta conservata e richiede una verifica.");
    }
