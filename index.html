@@ -5614,12 +5614,15 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     resetInProgress=true;clearTimeout(saveTimer);
     try{
       await saveQueue.catch(()=>{});
+      let waitForSync=0;
+      while((gifuPendingFlushBusy||gifuPendingAttachmentBusy)&&waitForSync<150){await new Promise(resolve=>setTimeout(resolve,100));waitForSync++;}
+      if(gifuPendingFlushBusy||gifuPendingAttachmentBusy)throw new Error("Sincronizzazione ancora in corso: reset annullato senza cancellare i dati.");
       const blob=new Blob([JSON.stringify(appState,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
       link.href=url;link.download=`Backup_Pre_Reset_TOTALE_GIFU_${new Date().toISOString().slice(0,10)}.json`;link.style.display="none";document.body.appendChild(link);link.click();link.remove();
       await new Promise(resolve=>setTimeout(resolve,900));URL.revokeObjectURL(url);
       const result=await window.gifuCloudCall({action:"reset_operational_scope",facility_ref:null,reason:"Reset completo di tutti gli impianti confermato dall'amministratore",page:"archive"});
       if(!result?.success||result.reset?.success!==true)throw new Error("Il server non ha confermato il reset completo.");
-      const blank={facilities:[],facilitySettings:{},selectedFacility:"",seasonYear:"",selectedSeason:"estate",activeMonthIdx:0,activeDay:1,records:{},savedAgents:[],savedNotes:[],dailySignatures:{},pendingCloudPatches:[],cloudSyncMeta:{}};
+      const blank={facilities:[],facilitySettings:{},selectedFacility:"",seasonYear:"",selectedSeason:"estate",activeMonthIdx:0,activeDay:1,records:{},savedAgents:[],savedNotes:[],dailySignatures:{},pendingCloudPatches:[],pendingAttachmentUploads:[],cloudSyncMeta:{}};
       if(dbHandle)await idbPut("main",blank);else localStorage.setItem(STORAGE_KEY,JSON.stringify(blank));
       appState=blank;window.gifuAppState=appState;window.gifuDailySignatureMap={};
       const rows=document.getElementById("paperRowsBody");if(rows)rows.innerHTML="";
@@ -5640,6 +5643,9 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     resetInProgress=true;clearTimeout(saveTimer);
     try{
       await saveQueue.catch(()=>{});
+      let waitForSync=0;
+      while((gifuPendingFlushBusy||gifuPendingAttachmentBusy)&&waitForSync<150){await new Promise(resolve=>setTimeout(resolve,100));waitForSync++;}
+      if(gifuPendingFlushBusy||gifuPendingAttachmentBusy)throw new Error("Sincronizzazione ancora in corso: reset annullato senza cancellare i dati.");
       const blob=new Blob([JSON.stringify(appState,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
       link.href=url;link.download=`Backup_Pre_Reset_${String(display).replace(/[^a-z0-9_-]+/gi,"_")}_${new Date().toISOString().slice(0,10)}.json`;link.style.display="none";document.body.appendChild(link);link.click();link.remove();
       await new Promise(resolve=>setTimeout(resolve,700));URL.revokeObjectURL(url);
@@ -5647,6 +5653,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       if(!result?.success||result.reset?.success!==true)throw new Error("Il server non ha confermato il reset dell'impianto.");
       if(appState.records)delete appState.records[facility];
       appState.pendingCloudPatches=(appState.pendingCloudPatches||[]).filter(item=>item.facility_ref!==facility);
+      appState.pendingAttachmentUploads=(appState.pendingAttachmentUploads||[]).filter(item=>item.facility_ref!==facility);
       appState.cloudSyncMeta=appState.cloudSyncMeta||{};for(const key of Object.keys(appState.cloudSyncMeta))if(key.startsWith(facility+"|"))delete appState.cloudSyncMeta[key];
       const signatures={...(appState.dailySignatures||{})};for(const key of Object.keys(signatures))if(key.startsWith(facility+"|"))delete signatures[key];
       appState.dailySignatures=signatures;window.gifuDailySignatureMap=signatures;
@@ -7049,7 +7056,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  window.gifuGetSeasonBucket=getSeasonBucket;
  let gifuPendingFlushBusy=false;
  async function gifuFlushPendingCloudPatches(){
-  if(gifuPendingFlushBusy||!navigator.onLine)return;
+  if(resetInProgress||gifuPendingFlushBusy||!navigator.onLine)return;
   try{await (window.gifuAppStateReady||Promise.resolve())}catch(_){}
   const queue=Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches:[];
   if(!queue.length)return;
@@ -7058,7 +7065,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   let completed=0;
   try{
    for(const item of [...queue]){
-    if(!navigator.onLine)break;
+    if(resetInProgress||!navigator.onLine)break;
     if(item.blocked_reason)continue;
     try{
      const saved=await window.gifuServerSaveDaily(item);
@@ -7120,7 +7127,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   }finally{gifuPendingFlushBusy=false;}
  }
  async function gifuFlushPendingAttachmentUploads(){
-  if(!navigator.onLine||gifuPendingAttachmentBusy)return;
+  if(resetInProgress||!navigator.onLine||gifuPendingAttachmentBusy)return;
   try{await (window.gifuAppStateReady||Promise.resolve())}catch(_){}
   const queue=Array.isArray(appState.pendingAttachmentUploads)?appState.pendingAttachmentUploads:[];
   if(!queue.length)return;
@@ -7128,7 +7135,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   gifuPendingAttachmentBusy=true;let completed=0;
   try{
    for(const item of [...queue]){
-    if(!navigator.onLine)break;
+    if(resetInProgress||!navigator.onLine)break;
     try{
      let objectPath=item.object_path||"",bucketName=item.storage_bucket||"gifu-daily-attachments";
      if(!objectPath){
