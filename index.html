@@ -2768,7 +2768,7 @@ table.excel-sheet th.preview-tend-right {
 <div class="reset-app-panel" style="margin-top:24px;padding:16px;border:1px solid #fecaca;border-radius:14px;background:#fff7f7;">
           <h3 style="margin:0 0 7px;color:#991b1b;font-size:1rem;">🗑️ Ripristino totale dell'app</h3>
           <p style="margin:0 0 12px;color:#7f1d1d;font-size:0.8125rem;line-height:1.45;">Cancella registrazioni, allegati, archivi storici e impianti personalizzati da questo dispositivo. L'app tornerà alla configurazione iniziale. L'operazione non si può annullare: esporta prima un backup se vuoi conservare i dati.</p>
-          <button type="button" onclick="resetAllAppData()" style="width:100%;padding:13px 16px;border:0;border-radius:11px;background:#b91c1c;color:#fff;font-size:0.875rem;font-weight:800;cursor:pointer;">🗑️ RESETTA TUTTO – APP VERGINE</button>
+
         </div>
       </div>
     </section>
@@ -2858,6 +2858,11 @@ table.excel-sheet th.preview-tend-right {
           <button type="button" class="sheet-action-btn btn-main" onclick="exportBackupJSON()">💾 Crea backup completo</button>
           <button type="button" class="sheet-action-btn btn-alt" onclick="chooseBackupFile()">📂 Ripristina da backup</button>
           <div id="adminBackupStatus" class="admin-help" role="status">Backup mirato e gestione completa degli allegati sono in fase di completamento.</div>
+          <button type="button" class="sheet-action-btn btn-alt admin-subwindow-close" onclick="this.closest('details').open=false">Chiudi</button>
+        </div></details>
+        <details class="admin-accordion" id="adminResetSection"><summary>Reset dei dati operativi</summary><div class="admin-accordion-body">
+          <p class="admin-help">Attenzione: la funzione attuale esegue un reset operativo globale dopo aver preparato il backup completo. Non è ancora disponibile la selezione separata di impianti, archivi, allegati e dati locali. Non eseguire finché il backup non è stato scaricato e verificato.</p>
+          <button type="button" onclick="resetAllAppData()" style="width:100%;padding:13px 16px;border:0;border-radius:11px;background:#b91c1c;color:#fff;font-size:0.875rem;font-weight:800;cursor:pointer;">🗑️ RESET OPERATIVO GLOBALE</button>
           <button type="button" class="sheet-action-btn btn-alt admin-subwindow-close" onclick="this.closest('details').open=false">Chiudi</button>
         </div></details>
         <div class="admin-function-grid">
