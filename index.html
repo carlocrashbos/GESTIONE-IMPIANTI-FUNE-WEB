@@ -5049,7 +5049,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     container.innerHTML = list.map((att, idx) => {
       const kind = getAttachmentKind(att);
       const thumb = kind.key === "image"
-        ? `<img src="${att.data}" alt="">`
+        ? (att.cachedData||att.data) ? `<img src="${att.cachedData||att.data}" alt="">` : `<span>${kind.icon}</span>`
         : `<span>${kind.icon}</span>`;
       return `
         <div class="att-chip kind-${kind.key}" onclick="previewAttachment(${idx})" title="${kind.label}">
@@ -5070,7 +5070,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     grid.innerHTML = list.map((att, idx) => {
       const kind = getAttachmentKind(att);
       const thumbHTML = kind.key === "image"
-        ? `<img src="${att.data}" alt="${escapeHtml(att.name)}">`
+        ? (att.cachedData||att.data) ? `<img src="${att.cachedData||att.data}" alt="${escapeHtml(att.name)}">` : `<span>${kind.icon}</span>`
         : `<span>${kind.icon}</span>`;
       return `
         <div class="attachment-card kind-${kind.key}">
@@ -5130,40 +5130,32 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
 
   async function handleAttachmentsUpload(event) {
     if (!localEditAllowed("allegati")) { event.target.value=""; rejectLocalEdit("allegati"); return; }
-    const files = Array.from(event.target.files || []);
-    if (!files.length) return;
-
-    const m = MONTHS[appState.activeMonthIdx];
-    const sYear = Number(appState.seasonYear);
-    const rec = getDayRecord(appState.selectedFacility, sYear, m.id, appState.activeDay);
-    const additions=[];
-
-    for (const file of files) {
-      try {
-        let dataUrl = "";
-        let mimeType = file.type || "application/octet-stream";
-        if (mimeType.startsWith("image/")) {
-          dataUrl = await compressImageToDataURL(file, 1280, 0.78);
-          mimeType = "image/jpeg";
-        } else {
-          if (file.size > 4 * 1024 * 1024) {
-            alert(`Il file "${file.name}" supera 4 MB. Usa un file più leggero per non esaurire la memoria dell'app.`);
-            continue;
-          }
-          dataUrl = await readFileAsDataURL(file);
-        }
-
-        additions.push({name:file.name||`Allegato_${Date.now()}`,type:mimeType,data:dataUrl,addedAt:new Date().toISOString()});
-      } catch (err) {
-        console.error("Errore caricamento allegato:", err);
-        alert(`Impossibile allegare "${file.name}".`);
+    const files=Array.from(event.target.files||[]);if(!files.length)return;
+    const m=MONTHS[appState.activeMonthIdx],sYear=Number(appState.seasonYear),fac=appState.selectedFacility,day=String(appState.activeDay);
+    if(!navigator.onLine){showToast("Per caricare un nuovo allegato serve la connessione. I file già scaricati restano disponibili offline.");event.target.value="";return;}
+    const rec=getDayRecord(fac,sYear,m.id,appState.activeDay),additions=[];
+    try{
+      const client=window.gifuOperatorSupabaseClient;
+      if(!client)throw new Error("Sessione archivio non pronta. Rientra nell'app e riprova.");
+      for(const file of files){
+        let blob=file,mime=file.type||"application/octet-stream";
+        if(mime.startsWith("image/")){const data=await compressImageToDataURL(file,1280,0.78);const response=await fetch(data);blob=await response.blob();mime="image/jpeg";}
+        if(blob.size>8*1024*1024)throw new Error("Il file "+file.name+" supera il limite di 8 MB.");
+        const prepared=await window.gifuCloudCall({action:"attachment_create_upload",facility_ref:fac,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:day,file_name:file.name,file_size:blob.size,mime_type:mime,page:"daily"});
+        if(!prepared?.success||!prepared.path||!prepared.token)throw new Error("Preparazione caricamento non riuscita.");
+        const {error:uploadError}=await client.storage.from(prepared.bucket).uploadToSignedUrl(prepared.path,prepared.token,blob,{contentType:mime,upsert:false});
+        if(uploadError)throw new Error("Caricamento "+file.name+" non riuscito: "+uploadError.message);
+        const confirmResult=await window.gifuCloudCall({action:"attachment_confirm_upload",facility_ref:fac,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:day,object_path:prepared.path,file_name:file.name,mime_type:mime,file_size:blob.size,page:"daily",device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+        if(!confirmResult?.success)throw new Error("Conferma caricamento non riuscita per "+file.name+".");
+        const cachedData=await readFileAsDataURL(blob);
+        additions.push({name:file.name||"Allegato",type:mime,storage_bucket:prepared.bucket,object_path:prepared.path,cachedData,addedAt:new Date().toISOString()});
       }
-    }
-
-    try {
-      if(additions.length){await commitSelectedDayPatch({allegati:[...(rec.allegati||[]),...additions]});const updated=getDayRecord(appState.selectedFacility,sYear,m.id,appState.activeDay);renderModalAttachments(updated);renderInlineAttachments(updated);showToast("Allegato salvato");}
-    } catch (e) { showToast(e.message||"Allegato non salvato"); }
-    event.target.value = "";
+      if(additions.length){
+        await commitSelectedDayPatch({allegati:[...(rec.allegati||[]),...additions]});
+        const updated=getDayRecord(fac,sYear,m.id,appState.activeDay);renderModalAttachments(updated);renderInlineAttachments(updated);showToast("Allegato caricato e sincronizzato");
+      }
+    }catch(error){showToast(error?.message||"Allegato non salvato");}
+    finally{event.target.value="";}
   }
 
   function removeAttachment(idx) {
@@ -5178,33 +5170,27 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     }
   }
 
-  function previewAttachment(idx) {
-    const m = MONTHS[appState.activeMonthIdx];
-    const sYear = Number(appState.seasonYear);
-    const rec = getDayRecord(appState.selectedFacility, sYear, m.id, appState.activeDay);
-    const att = rec.allegati?.[idx];
-    if (!att) return;
-
-    const contentEl = document.getElementById("attachmentPreviewContent");
-    const dlLink = document.getElementById("attachmentDownloadLink");
-    dlLink.href = att.data;
-    dlLink.download = att.name || "allegato";
-
-    if (att.type && att.type.startsWith("image/")) {
-      contentEl.innerHTML = `<img src="${att.data}" alt="${escapeHtml(att.name)}">`;
-    } else if (att.type === "application/pdf") {
-      contentEl.innerHTML = `<iframe src="${att.data}" style="width:90vw; max-width:560px; height:72vh; border:none;"></iframe>`;
-    } else {
-      contentEl.innerHTML = `
-        <div style="padding:28px 24px; text-align:center; max-width:340px;">
-          <div style="font-size:3rem; margin-bottom:10px;">📄</div>
-          <div style="font-weight:700; font-size:0.9375rem; margin-bottom:6px; word-break:break-word;">${escapeHtml(att.name)}</div>
-          <div style="font-size:0.8125rem; color:var(--text-muted);">Usa il pulsante "Scarica" qui sotto per aprire il file sul dispositivo.</div>
-        </div>
-      `;
-    }
-
-    document.getElementById("attachmentPreviewModal").classList.add("open");
+  async function previewAttachment(idx) {
+    const m=MONTHS[appState.activeMonthIdx],sYear=Number(appState.seasonYear),fac=appState.selectedFacility,day=String(appState.activeDay);
+    const rec=getDayRecord(fac,sYear,m.id,appState.activeDay),att=rec.allegati?.[idx];if(!att)return;
+    const contentEl=document.getElementById("attachmentPreviewContent"),dlLink=document.getElementById("attachmentDownloadLink");
+    let source=att.cachedData||att.data||"";
+    try{
+      if(!source&&att.object_path){
+        if(!navigator.onLine)throw new Error("Allegato non presente nella cache offline di questo dispositivo.");
+        const signed=await window.gifuCloudCall({action:"attachment_signed_download",facility_ref:fac,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:day,object_path:att.object_path,page:"daily"});
+        if(!signed?.success||!signed.url)throw new Error("Download allegato non autorizzato.");
+        const response=await fetch(signed.url);if(!response.ok)throw new Error("Download allegato non riuscito.");
+        const blob=await response.blob();source=await readFileAsDataURL(blob);
+        att.cachedData=source;saveState();
+      }
+      if(!source)throw new Error("Contenuto allegato non disponibile.");
+      dlLink.href=source;dlLink.download=att.name||"allegato";
+      if(att.type?.startsWith("image/"))contentEl.innerHTML=`<img src="${source}" alt="${escapeHtml(att.name)}">`;
+      else if(att.type==="application/pdf")contentEl.innerHTML=`<iframe src="${source}" style="width:90vw;max-width:560px;height:72vh;border:none;"></iframe>`;
+      else contentEl.innerHTML=`<div style="padding:28px 24px;text-align:center;max-width:340px;"><div style="font-size:3rem;margin-bottom:10px;">📄</div><div style="font-weight:700;font-size:0.9375rem;margin-bottom:6px;word-break:break-word;">${escapeHtml(att.name)}</div><div style="font-size:0.8125rem;color:var(--text-muted);">Usa il pulsante "Scarica" qui sotto per aprire il file sul dispositivo.</div></div>`;
+      document.getElementById("attachmentPreviewModal").classList.add("open");
+    }catch(error){showToast(error?.message||"Impossibile aprire allegato");}
   }
 
   function closeAttachmentPreview() {
@@ -6918,7 +6904,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  const KEY="sb_publishable_LqnDjGk2iUot8OTxhoelRw_9RzUboAO";
  let client=null,loginBusy=false,logoutBusy=false;
  const $=id=>document.getElementById(id);
- function db(){if(!window.supabase?.createClient)throw new Error("Servizio di autenticazione non caricato: verifica la connessione.");if(!client)client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});return client;}
+ function db(){if(!window.supabase?.createClient)throw new Error("Servizio di autenticazione non caricato: verifica la connessione.");if(!client)client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});window.gifuOperatorSupabaseClient=client;return client;}
  const cloudVersions=new Map();let cloudTimer=null,cloudBusy=false,cloudAgain=false,cloudMessageTimer=null;
  function cloudStatus(message,kind){
   const n=$("gifuCloudSyncStatus");if(!n)return;
