@@ -5352,6 +5352,11 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       try {
         const imported = JSON.parse(e.target.result);
         if (imported && imported.records && Array.isArray(imported.facilities)) {
+          const hasLocalRecords=appState.records&&typeof appState.records==="object"&&Object.keys(appState.records).length>0;
+          if(hasLocalRecords){
+            const proceed=confirm("Attenzione: il ripristino del backup sostituirà gli archivi locali attualmente presenti con quelli contenuti nel file JSON. Prima di continuare, assicurati di avere esportato un backup aggiornato. Vuoi procedere?");
+            if(!proceed)return;
+          }
           appState = { ...appState, ...imported };
           appState.facilities = [...new Set(imported.facilities.filter(Boolean))];
           appState.selectedFacility = appState.facilities.includes(imported.selectedFacility) ? imported.selectedFacility : (appState.facilities[0] || "");
