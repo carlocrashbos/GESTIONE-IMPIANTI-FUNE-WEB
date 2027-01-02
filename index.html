@@ -5446,46 +5446,55 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
 
   async function resetAllAppData() {
     if (resetInProgress) return;
-    if (!window.confirm("Vuoi davvero resettare completamente l'app? Prima verrà creato un backup completo da scaricare. Poi saranno cancellati tutti i dati, tutti gli impianti, l'anno e le impostazioni. Se scegli Sì non potrai annullare il reset.")) return;
+    if (!window.confirm("RESET TOTALE: verranno azzerati gli archivi operativi locali e centrali di TUTTI gli impianti. Gli account, i permessi, le configurazioni amministrative e gli storici attività/accessi resteranno conservati. Prima verrà generato un backup. Vuoi continuare?")) return;
     resetInProgress = true; clearTimeout(saveTimer);
     try {
-      await saveQueue.catch(() => {});
-      const backupBlob = new Blob([JSON.stringify(appState, null, 2)], { type: "application/json" });
-      const backupUrl = URL.createObjectURL(backupBlob);
-      const backupLink = document.createElement("a");
-      backupLink.href = backupUrl;
-      backupLink.download = `Backup_Pre_Reset_Registro_Impianti_${new Date().toISOString().slice(0,10)}.json`;
-      backupLink.style.display = "none"; document.body.appendChild(backupLink);
-      backupLink.click(); backupLink.remove();
-      await new Promise(resolve => setTimeout(resolve, 1200)); URL.revokeObjectURL(backupUrl);
-
-      const blankState = { facilities: [], selectedFacility: "", seasonYear: "", selectedSeason: "estate", activeMonthIdx: 0, activeDay: 1, records: {} };
-      if (dbHandle) {
-        await new Promise((resolve, reject) => {
-          let tx;
-          try { tx = dbHandle.transaction("appState", "readwrite"); tx.objectStore("appState").clear(); }
-          catch (e) { reject(e); return; }
-          tx.oncomplete = resolve;
-          tx.onerror = () => reject(tx.error || new Error("Cancellazione IndexedDB non riuscita"));
-          tx.onabort = () => reject(tx.error || new Error("Cancellazione IndexedDB annullata"));
+      await saveQueue;
+      if (dbHandle) await idbPut("main", appState);
+      else localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      if (!navigator.onLine) throw new Error("Connessione assente: reset annullato.");
+      const {data:sessionResult,error:sessionError}=await db().auth.getSession();
+      if(sessionError)throw sessionError;
+      if(!sessionResult?.session)throw new Error("Accedi come amministratore e completa la verifica MFA.");
+      const backupResult=await cloudCall({action:"backup_export"});
+      if(backupResult?.success!==true||!backupResult.backup?.tables||backupResult.backup.attachments_complete!==true)throw new Error(backupResult?.error||"Backup centrale non verificato: reset annullato.");
+      const backup={
+        format:"gifu-complete-backup-v1",created_at:new Date().toISOString(),
+        local:{database:"RegistroImpiantiDB",store:"appState",state:appState},
+        server:backupResult.backup,
+        verification:{local_state_included:true,server_tables_included:Object.keys(backupResult.backup.tables),attachments_complete:backupResult.backup.attachments_complete,attachment_count:(backupResult.backup.attachments||[]).length}
+      };
+      const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});
+      const url=URL.createObjectURL(blob),link=document.createElement("a");
+      link.href=url;link.download=`Backup_Pre_Reset_Impianti_A_Fune_${new Date().toISOString().slice(0,10)}.json`;
+      link.style.display="none";document.body.appendChild(link);link.click();link.remove();
+      await new Promise(resolve=>setTimeout(resolve,1500));URL.revokeObjectURL(url);
+      if(!window.confirm("Il backup è stato preparato per il download. Hai verificato che il file JSON sia effettivamente presente nei Download del dispositivo? Solo dopo questa verifica verrà eseguito il reset centrale e locale.")) {
+        alert("Reset annullato. Nessun dato è stato cancellato.");
+        return;
+      }
+      const resetResult=await cloudCall({action:"reset_operational_scope",facility_ref:null,reason:"Reset totale richiesto dall'amministratore dopo esportazione backup completo."});
+      if(resetResult?.success!==true)throw new Error(resetResult?.error||"Reset centrale non confermato.");
+      if(resetResult.storage_warning)throw new Error("Reset centrale dei dati eseguito, ma la pulizia degli allegati ha segnalato: "+resetResult.storage_warning+". Il reset locale è stato lasciato intatto per consentire una verifica.");
+      const blankState={facilities:[],selectedFacility:"",seasonYear:"",selectedSeason:"estate",activeMonthIdx:0,activeDay:1,records:{},facilitySettings:{}};
+      if(dbHandle){
+        await new Promise((resolve,reject)=>{
+          let tx;try{tx=dbHandle.transaction("appState","readwrite");tx.objectStore("appState").clear();}
+          catch(e){reject(e);return;}
+          tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("Cancellazione IndexedDB non riuscita"));tx.onabort=()=>reject(tx.error||new Error("Cancellazione IndexedDB annullata"));
         });
       }
-      for (let i=localStorage.length-1;i>=0;i--) {
-        const key=localStorage.key(i);
-        if (key && (key===STORAGE_KEY || key.startsWith("registro_impianti_"))) localStorage.removeItem(key);
-      }
-      appState = blankState;
-      if (dbHandle) { await idbPut("main", blankState); storageMode="indexeddb"; }
-      else { localStorage.setItem(STORAGE_KEY, JSON.stringify(blankState)); storageMode="localStorage"; }
-
-      const ocrRows=document.getElementById("paperRowsBody"); if(ocrRows) ocrRows.innerHTML="";
-      setSeasonMonths(); renderAppHeader(); renderMonthChips(); renderDailyForm(); renderDaysList();
-      populateComparisonMonths(); renderArchive(); switchView("daily"); closeFacilityModal();
-      showToast("App resettata: archivio completamente vuoto");
-      alert("Reset completato. L'app è vuota. Il backup è stato inviato al download del dispositivo.");
-    } catch (err) {
-      console.error("Errore durante il ripristino totale:", err);
-      alert("Reset non completato. I dati potrebbero essere ancora presenti. Verifica e riprova.");
+      for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&(key===STORAGE_KEY||key.startsWith("registro_impianti_")))localStorage.removeItem(key);}
+      appState=blankState;
+      if(dbHandle){await idbPut("main",blankState);storageMode="indexeddb";}
+      else{localStorage.setItem(STORAGE_KEY,JSON.stringify(blankState));storageMode="localStorage";}
+      const ocrRows=document.getElementById("paperRowsBody");if(ocrRows)ocrRows.innerHTML="";
+      setSeasonMonths();renderAppHeader();renderMonthChips();renderDailyForm();renderDaysList();populateComparisonMonths();renderArchive();switchView("daily");closeFacilityModal();
+      showToast("Reset operativo locale e centrale completato");
+      alert("Reset completato. Gli archivi operativi locali e centrali sono stati azzerati. Account, permessi, configurazioni e storici amministrativi sono stati preservati. Conserva il file di backup.");
+    } catch(err) {
+      console.error("Errore durante il reset totale:",err);
+      alert("Operazione non completata integralmente.\n\n"+String(err?.message||err)+"\n\nNon ripetere il reset senza prima verificare lo stato del backup e dell'archivio centrale.");
     } finally { resetInProgress=false; }
   }
 
