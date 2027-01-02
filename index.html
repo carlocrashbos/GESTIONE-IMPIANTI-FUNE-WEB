@@ -5154,6 +5154,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     const files=Array.from(event.target.files||[]);if(!files.length)return;
     const m=MONTHS[appState.activeMonthIdx],sYear=Number(appState.seasonYear),fac=appState.selectedFacility,day=String(appState.activeDay);
     const rec=getDayRecord(fac,sYear,m.id,appState.activeDay),additions=[];
+    const uploadedObjects=[];
+    let attachmentsCommitted=false;
     try{
       const client=window.gifuOperatorSupabaseClient;
       if(!navigator.onLine){
@@ -5196,6 +5198,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
         if(!prepared?.success||!prepared.path||!prepared.token)throw new Error("Preparazione caricamento non riuscita.");
         const {error:uploadError}=await client.storage.from(prepared.bucket).uploadToSignedUrl(prepared.path,prepared.token,blob,{contentType:mime,upsert:false});
         if(uploadError)throw new Error("Caricamento "+file.name+" non riuscito: "+uploadError.message);
+        uploadedObjects.push({path:prepared.path,bucket:prepared.bucket});
         const confirmResult=await window.gifuCloudCall({action:"attachment_confirm_upload",facility_ref:fac,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:day,object_path:prepared.path,file_name:file.name,mime_type:mime,file_size:blob.size,page:"daily",device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
         if(!confirmResult?.success)throw new Error("Conferma caricamento non riuscita per "+file.name+".");
         const cachedData=await readFileAsDataURL(blob);
@@ -5203,9 +5206,22 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       }
       if(additions.length){
         await commitSelectedDayPatch({allegati:[...(rec.allegati||[]),...additions]});
+        attachmentsCommitted=true;
         const updated=getDayRecord(fac,sYear,m.id,appState.activeDay);renderModalAttachments(updated);renderInlineAttachments(updated);showToast("Allegato caricato e sincronizzato");
       }
-    }catch(error){showToast(error?.message||"Allegato non salvato");}
+    }catch(error){
+      const cleanupWarnings=[];
+      if(!attachmentsCommitted&&navigator.onLine&&uploadedObjects.length){
+        for(const uploaded of uploadedObjects){
+          try{
+            const removed=await window.gifuCloudCall({action:"attachment_delete",facility_ref:fac,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:day,object_path:uploaded.path,page:"daily",device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+            if(!removed?.success)throw new Error("Conferma eliminazione non ricevuta.");
+          }catch(cleanupError){cleanupWarnings.push(uploaded.path+": "+(cleanupError?.message||"errore"));}
+        }
+      }
+      const suffix=cleanupWarnings.length?" Alcuni file temporanei potrebbero essere rimasti nello Storage e richiedono verifica amministrativa.":"";
+      showToast((error?.message||"Allegato non salvato")+suffix);
+    }
     finally{event.target.value="";}
   }
 
