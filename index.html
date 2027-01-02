@@ -5234,6 +5234,21 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     if(Array.isArray(rec.allegati)){
       const target=rec.allegati[idx];if(target?.object_path&&!navigator.onLine){showToast("Per eliminare un allegato archiviato sul server serve la connessione.");return;}
       const next=rec.allegati.slice();next.splice(idx,1);
+      if(target?.pending_upload===true&&target.local_id){
+        const previousQueue=(appState.pendingAttachmentUploads||[]).slice();
+        appState.pendingAttachmentUploads=(appState.pendingAttachmentUploads||[]).filter(item=>item.id!==target.local_id);
+        try{
+          await commitSelectedDayPatch({allegati:next});
+          if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
+          const updated=getDayRecord(appState.selectedFacility,sYear,m.id,appState.activeDay);
+          renderModalAttachments(updated);renderInlineAttachments(updated);showToast("Allegato in attesa eliminato: non verrà caricato sul server.");
+        }catch(error){
+          appState.pendingAttachmentUploads=previousQueue;
+          try{if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));}catch(_){ }
+          showToast(error?.message||"Allegato non eliminato.");
+        }
+        return;
+      }
       commitSelectedDayPatch({allegati:next}).then(async()=>{
         if(target?.object_path){
           try{const deleted=await window.gifuCloudCall({action:"attachment_delete",facility_ref:appState.selectedFacility,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:String(appState.activeDay),object_path:target.object_path,page:"daily",device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});if(!deleted?.success)throw new Error("File non eliminato dal server.");}
