@@ -5546,6 +5546,12 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   }
 
 
+  function canonicalResetValue(value) {
+    if (value === null || typeof value !== "object") return JSON.stringify(value);
+    if (Array.isArray(value)) return "[" + value.map(canonicalResetValue).join(",") + "]";
+    return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonicalResetValue(value[key])).join(",") + "}";
+  }
+
   async function resetKeepOnlyDecember2026() {
     if (resetInProgress) return;
     const facilityRef = "facility::TELECABINA%20TULOT::rinvio";
@@ -5574,7 +5580,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
         action: "get", facility_ref: facilityRef, season_type: "inverno", operational_year: 2026, page: "daily"
       });
       const remoteDecember = remoteCheck?.archive?.records?.DICEMBRE;
-      if (!remoteDecember || JSON.stringify(remoteDecember) !== JSON.stringify(keptFacility)) {
+      if (!remoteDecember || canonicalResetValue(remoteDecember) !== canonicalResetValue(keptFacility)) {
         throw new Error("Reset annullato: i 31 giorni di dicembre sul telefono non coincidono esattamente con quelli sul server. Nessun dato centrale è stato cancellato.");
       }
       const expectedVersion = Number(remoteCheck.archive.version);
