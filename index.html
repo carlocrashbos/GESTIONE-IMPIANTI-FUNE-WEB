@@ -6959,7 +6959,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
    if(!fac||!Number.isInteger(year)||!['estate','inverno'].includes(season))return;
    await ensureArchiveRealtime(fac,year,season);
    const key=currentCloudKey(fac,year,season),local=getSeasonBucket(fac,year,season),localHas=hasSeasonData(local);
-   if(options.pull||!cloudVersions.has(key)){
+   // Protezione anti-svuotamento: se il bucket locale è vuoto, non inviare mai un save automatico. Forza prima il pull del server.
+   if(options.pull||!cloudVersions.has(key)||!localHas){
     cloudStatus("Verifica archivio centrale…");
     const result=await cloudCall({action:"get",facility_ref:fac,season_type:season,operational_year:year});
     const remote=result.archive;
