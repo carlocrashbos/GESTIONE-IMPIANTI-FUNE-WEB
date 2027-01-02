@@ -3208,7 +3208,8 @@ table.excel-sheet th.preview-tend-right {
     activeDay: 1,
     records: {},
     savedAgents: [],
-    savedNotes: []
+    savedNotes: [],
+    dailySignatures: {}
   };
   // Riferimento esplicito condiviso con i moduli amministrativi caricati in script separati.
   window.gifuAppState = appState;
@@ -3315,6 +3316,8 @@ table.excel-sheet th.preview-tend-right {
       } catch (fallbackError) { console.error("Impossibile leggere l'archivio:", fallbackError); }
     }
     appState.records = appState.records || {};
+    appState.dailySignatures = appState.dailySignatures && typeof appState.dailySignatures === "object" ? appState.dailySignatures : {};
+    window.gifuDailySignatureMap = appState.dailySignatures;
     appState.selectedSeason = appState.selectedSeason === "inverno" ? "inverno" : "estate";
     migrateLegacyRecords();
     setSeasonMonths();
@@ -4213,6 +4216,8 @@ table.excel-sheet th.preview-tend-right {
     const fac=appState.selectedFacility,year=Number(appState.seasonYear),season=appState.selectedSeason,m=MONTHS[appState.activeMonthIdx],day=String(appState.activeDay);
     if(!fac||!Number.isInteger(year)||!m)throw new Error('Impianto o giornata non selezionati.');
     if(!patch||typeof patch!=="object"||Array.isArray(patch))throw new Error("Modifica non valida.");
+    const signatureKey=[fac,season,year,m.id,day].join("|");
+    if(window.gifuDailySignatureMap?.[signatureKey]?.action==="signed")throw new Error("Giornata firmata dal Capo Servizio: modifica bloccata. Chiedi all’amministratore di riaprire la giornata.");
     const eventId=crypto.randomUUID();
     const queued={id:eventId,event_id:eventId,facility_ref:fac,season_type:season,operational_year:year,month_id:m.id,day,patch:JSON.parse(JSON.stringify(patch)),facility_settings:appState.facilitySettings?.[fac]||{},device_label:(navigator.userAgent||"Dispositivo").slice(0,160),created_at:new Date().toISOString()};
     if(!navigator.onLine){
@@ -6933,7 +6938,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  function setSeasonBucket(fac,year,season,value){appState.records??={};appState.records[fac]??={};appState.records[fac][String(year)]??={};appState.records[fac][String(year)][season]=value&&typeof value==="object"?value:{};}
  window.gifuSetSeasonBucket=setSeasonBucket;
  function sameJson(a,b){try{return JSON.stringify(a??{})===JSON.stringify(b??{})}catch(_){return false}}
- async function cloudCall(body){const c=db();const {data,error}=await c.functions.invoke("gifu-shared-archive",{body});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);if(data&&Array.isArray(data.signatures)){const map={};for(const item of data.signatures){const key=[body.facility_ref,body.season_type,Number(body.operational_year),item.month_id,String(item.day_id)].join("|");map[key]=item;}window.gifuDailySignatureMap=map;}return data;}
+ async function cloudCall(body){const c=db();const {data,error}=await c.functions.invoke("gifu-shared-archive",{body});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);if(data&&Array.isArray(data.signatures)){const map={...(appState.dailySignatures||{})};for(const item of data.signatures){const key=[body.facility_ref,body.season_type,Number(body.operational_year),item.month_id,String(item.day_id)].join("|");map[key]=item;}appState.dailySignatures=map;window.gifuDailySignatureMap=map;try{if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));}catch(e){console.warn("Impossibile salvare localmente lo stato delle firme:",e);}}return data;}
  window.gifuCloudCall=cloudCall;
  window.gifuGetSeasonBucket=getSeasonBucket;
  let gifuPendingFlushBusy=false;
