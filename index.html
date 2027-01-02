@@ -6504,7 +6504,12 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     // L'apertura di una sezione senza modifiche non produce una descrizione.
     const before=ev.before_data;
     const after=ev.after_data;
-    if(before===undefined||before===null||after===undefined||after===null)return "";
+    // Null indica un valore assente: va trattato come oggetto vuoto,
+    // così inserimenti ed eliminazioni restano visibili nel registro.
+    if((before===undefined||before===null)&&(after===undefined||after===null)){
+      const type=String(ev.event_type||"").replace(/[_-]+/g," ").trim();
+      return type?("Evento: "+type):"Evento registrato";
+    }
     const labels={
       primi_ingressi:"primi ingressi",primiIngressi:"primi ingressi",first_entries:"primi ingressi",
       passaggi:"passaggi impianto",passaggi_impianto:"passaggi impianto",passaggiImpianto:"passaggi impianto",
@@ -6523,8 +6528,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       try{return JSON.stringify(a)===JSON.stringify(b);}catch(_e){return a===b;}
     };
     const entries=[];
-    const bObj=typeof before==="object"&&!Array.isArray(before)?before:{value:before};
-    const aObj=typeof after==="object"&&!Array.isArray(after)?after:{value:after};
+    const bObj=before===undefined||before===null?{}:(typeof before==="object"&&!Array.isArray(before)?before:{value:before});
+    const aObj=after===undefined||after===null?{}:(typeof after==="object"&&!Array.isArray(after)?after:{value:after});
     const keys=[...new Set([...Object.keys(bObj),...Object.keys(aObj)])];
     keys.forEach(k=>{
       const oldV=clean(bObj[k]),newV=clean(aObj[k]);
