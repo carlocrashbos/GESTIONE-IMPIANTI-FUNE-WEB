@@ -5330,9 +5330,27 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
 
   function importBackupFile(file) {
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
         const imported = JSON.parse(e.target.result);
+        if(imported?.format==="gifu-complete-backup-v1") {
+          if(!imported.local?.state?.records || !Array.isArray(imported.local.state.facilities) || !imported.server?.tables || imported.server.attachments_complete!==true) throw new Error("Backup completo non valido o allegati non verificati.");
+          if(!confirm("Hai selezionato un backup COMPLETO. Il ripristino reinserirà gli archivi centrali e sostituirà i dati locali di questo dispositivo. Gli account e gli storici amministrativi attuali saranno preservati. Vuoi continuare?"))return;
+          if(!navigator.onLine)throw new Error("Per il ripristino centrale serve la connessione.");
+          const {data:sessionResult,error:sessionError}=await db().auth.getSession();
+          if(sessionError)throw sessionError;
+          if(!sessionResult?.session)throw new Error("Accedi con un account amministratore e completa la verifica MFA.");
+          const restored=await cloudCall({action:"backup_restore",backup:imported,reason:"Ripristino completo richiesto dall'amministratore tramite file selezionato."});
+          if(restored?.success!==true||!restored.local_state)throw new Error(restored?.error||"Ripristino centrale non confermato.");
+          appState={...appState,...restored.local_state};
+          appState.records=appState.records||{};
+          appState.facilities=Array.isArray(appState.facilities)?appState.facilities:[];
+          appState.facilitySettings=appState.facilitySettings||{};
+          if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
+          setSeasonMonths();renderAppHeader();renderMonthChips();renderDailyForm();renderDaysList();renderFacilityList();renderArchive();populateComparisonMonths();
+          alert("Ripristino completato. Archivi centrali reinseriti: "+(restored.restore?.archives_restored||0)+". Verifica i dati prima di riprendere la compilazione.");
+          return;
+        }
         if (imported && imported.records && Array.isArray(imported.facilities)) {
           appState = { ...appState, ...imported };
           appState.facilities = [...new Set(imported.facilities.filter(Boolean))];
