@@ -2770,9 +2770,12 @@ table.excel-sheet th.preview-tend-right {
         <div class="section-heading"><div><h2>Archivio storico stagione</h2><p>Tutti gli anni operativi registrati su questo dispositivo, separati per impianto.</p></div><button class="action-secondary" type="button" onclick="openExportModal()">💾 Backup completo</button></div>
         <div id="archiveYearsList" class="archive-years"></div><div class="combined-summary-note"><strong>Riepilogo complessivo estate + inverno</strong><p>Le somme combinate sono solo un riepilogo aggiuntivo: non modificano i registri, i totali o i confronti della stagione selezionata.</p><div id="combinedSeasonSummary" class="archive-years"></div></div>
 <div class="reset-app-panel" style="margin-top:24px;padding:16px;border:1px solid #fecaca;border-radius:14px;background:#fff7f7;">
-          <h3 style="margin:0 0 7px;color:#991b1b;font-size:1rem;">🗑️ Ripristino totale dell'app</h3>
-          <p style="margin:0 0 12px;color:#7f1d1d;font-size:0.8125rem;line-height:1.45;">Cancella registrazioni, allegati, archivi storici e impianti personalizzati da questo dispositivo. L'app tornerà alla configurazione iniziale. L'operazione non si può annullare: esporta prima un backup se vuoi conservare i dati.</p>
-          <button type="button" onclick="resetAllAppData()" style="width:100%;padding:13px 16px;border:0;border-radius:11px;background:#b91c1c;color:#fff;font-size:0.875rem;font-weight:800;cursor:pointer;">🗑️ RESETTA TUTTO – APP VERGINE</button>
+          <h3 style="margin:0 0 7px;color:#991b1b;font-size:1rem;">🗑️ Reset dati operativi</h3>
+          <p style="margin:0 0 12px;color:#7f1d1d;font-size:0.8125rem;line-height:1.45;">Le due operazioni cancellano i dati sia da questo dispositivo sia da Supabase. È richiesto l'accesso amministratore con MFA e viene scaricato prima un backup. Utenti, password e permessi amministrativi non vengono cancellati.</p>
+          <label for="resetFacilitySelect" style="display:block;margin:0 0 6px;font-size:.82rem;font-weight:700;color:#7f1d1d;">Svuota soltanto un impianto</label>
+          <select id="resetFacilitySelect" style="width:100%;min-height:44px;padding:9px 11px;border:1px solid #fca5a5;border-radius:9px;background:#fff;color:#7f1d1d;margin-bottom:9px;"><option value="">Seleziona l'impianto da svuotare</option></select>
+          <button type="button" onclick="resetSelectedFacilityData()" style="width:100%;padding:12px 14px;border:1px solid #b91c1c;border-radius:10px;background:#fff;color:#991b1b;font-size:.875rem;font-weight:800;cursor:pointer;margin-bottom:12px;">SVUOTA SOLO L'IMPIANTO SELEZIONATO</button>
+          <div style="border-top:1px solid #fecaca;padding-top:12px;"><strong style="display:block;margin-bottom:7px;color:#991b1b;">Reset completo di tutti gli impianti</strong><p style="margin:0 0 10px;color:#7f1d1d;font-size:.8rem;">Elimina tutti i dati operativi, gli impianti personalizzati e gli allegati da locale e server. Riporta l'app alla configurazione iniziale.</p><button type="button" onclick="resetAllAppData()" style="width:100%;padding:13px 16px;border:0;border-radius:11px;background:#b91c1c;color:#fff;font-size:.875rem;font-weight:800;cursor:pointer;">🗑️ RESET COMPLETO – APP VERGINE</button></div>
         </div>
       </div>
     </section>
@@ -5526,55 +5529,66 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   let resetInProgress = false;
 
   async function resetAllAppData() {
-    if (resetInProgress) return;
-    if (!window.confirm("Vuoi davvero resettare completamente l'app? Prima verrà creato un backup completo da scaricare. Poi saranno cancellati tutti i dati, tutti gli impianti, l'anno e le impostazioni. Se scegli Sì non potrai annullare il reset.")) return;
-    resetInProgress = true; clearTimeout(saveTimer);
-    try {
-      await saveQueue.catch(() => {});
-      const backupBlob = new Blob([JSON.stringify(appState, null, 2)], { type: "application/json" });
-      const backupUrl = URL.createObjectURL(backupBlob);
-      const backupLink = document.createElement("a");
-      backupLink.href = backupUrl;
-      backupLink.download = `Backup_Pre_Reset_Registro_Impianti_${new Date().toISOString().slice(0,10)}.json`;
-      backupLink.style.display = "none"; document.body.appendChild(backupLink);
-      backupLink.click(); backupLink.remove();
-      await new Promise(resolve => setTimeout(resolve, 1200)); URL.revokeObjectURL(backupUrl);
-
-      const blankState = { facilities: [], selectedFacility: "", seasonYear: "", selectedSeason: "estate", activeMonthIdx: 0, activeDay: 1, records: {} };
-      if (dbHandle) {
-        await new Promise((resolve, reject) => {
-          let tx;
-          try { tx = dbHandle.transaction("appState", "readwrite"); tx.objectStore("appState").clear(); }
-          catch (e) { reject(e); return; }
-          tx.oncomplete = resolve;
-          tx.onerror = () => reject(tx.error || new Error("Cancellazione IndexedDB non riuscita"));
-          tx.onabort = () => reject(tx.error || new Error("Cancellazione IndexedDB annullata"));
-        });
-      }
-      for (let i=localStorage.length-1;i>=0;i--) {
-        const key=localStorage.key(i);
-        if (key && (key===STORAGE_KEY || key.startsWith("registro_impianti_"))) localStorage.removeItem(key);
-      }
-      appState = blankState;
-      if (dbHandle) { await idbPut("main", blankState); storageMode="indexeddb"; }
-      else { localStorage.setItem(STORAGE_KEY, JSON.stringify(blankState)); storageMode="localStorage"; }
-
-      const ocrRows=document.getElementById("paperRowsBody"); if(ocrRows) ocrRows.innerHTML="";
-      setSeasonMonths(); renderAppHeader(); renderMonthChips(); renderDailyForm(); renderDaysList();
-      populateComparisonMonths(); renderArchive(); switchView("daily"); closeFacilityModal();
-      showToast("App resettata: archivio completamente vuoto");
-      alert("Reset completato. L'app è vuota. Il backup è stato inviato al download del dispositivo.");
-    } catch (err) {
-      console.error("Errore durante il ripristino totale:", err);
-      alert("Reset non completato. I dati potrebbero essere ancora presenti. Verifica e riprova.");
-    } finally { resetInProgress=false; }
+    if(resetInProgress)return;
+    if(!navigator.onLine){alert("Per eseguire il reset completo sincronizzato è necessaria la connessione Internet.");return;}
+    if(!window.confirm("RESET COMPLETO: saranno cancellati i dati operativi di TUTTI gli impianti da questo dispositivo e da Supabase. Utenti, password e permessi amministrativi saranno conservati. Prima verrà scaricato un backup. Continuare?"))return;
+    if(window.prompt("Per confermare il reset completo scrivi RESET")!=="RESET")return;
+    resetInProgress=true;clearTimeout(saveTimer);
+    try{
+      await saveQueue.catch(()=>{});
+      const blob=new Blob([JSON.stringify(appState,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+      link.href=url;link.download=`Backup_Pre_Reset_TOTALE_GIFU_${new Date().toISOString().slice(0,10)}.json`;link.style.display="none";document.body.appendChild(link);link.click();link.remove();
+      await new Promise(resolve=>setTimeout(resolve,900));URL.revokeObjectURL(url);
+      const result=await window.gifuCloudCall({action:"reset_operational_scope",facility_ref:null,reason:"Reset completo di tutti gli impianti confermato dall'amministratore",page:"archive"});
+      if(!result?.success||result.reset?.success!==true)throw new Error("Il server non ha confermato il reset completo.");
+      const blank={facilities:[],facilitySettings:{},selectedFacility:"",seasonYear:"",selectedSeason:"estate",activeMonthIdx:0,activeDay:1,records:{},savedAgents:[],savedNotes:[],dailySignatures:{},pendingCloudPatches:[],cloudSyncMeta:{}};
+      if(dbHandle)await idbPut("main",blank);else localStorage.setItem(STORAGE_KEY,JSON.stringify(blank));
+      appState=blank;window.gifuAppState=appState;window.gifuDailySignatureMap={};
+      const rows=document.getElementById("paperRowsBody");if(rows)rows.innerHTML="";
+      setSeasonMonths();renderAppHeader();renderMonthChips();renderDailyForm();renderDaysList();populateComparisonMonths();renderArchive();switchView("daily");closeFacilityModal();
+      const warning=result.storage_warning?"\nAttenzione: alcuni allegati potrebbero non essere stati eliminati da Storage: "+result.storage_warning:"";
+      alert("Reset completo eseguito sul dispositivo e sul server. L'app è tornata alla configurazione iniziale. Il backup è stato scaricato."+warning);
+    }catch(error){console.error("Reset completo non riuscito:",error);alert("Reset non completato: "+(error?.message||"errore non identificato")+". Verifica lo stato dell'archivio remoto.");}
+    finally{resetInProgress=false;}
   }
+  async function resetSelectedFacilityData() {
+    if(resetInProgress)return;
+    const select=document.getElementById("resetFacilitySelect"),facility=String(select?.value||"");
+    if(!facility){alert("Seleziona prima l'impianto da svuotare.");return;}
+    if(!navigator.onLine){alert("Per svuotare un impianto anche sul server è necessaria la connessione Internet.");return;}
+    const display=getFacilityDisplayTitle(facility);
+    if(!window.confirm(`Vuoi cancellare TUTTE le registrazioni, le firme operative e gli allegati dell'impianto "${display}" da questo dispositivo e da Supabase? Gli altri impianti e gli account resteranno invariati.`))return;
+    if(window.prompt("Per confermare scrivi SVUOTA")!=="SVUOTA")return;
+    resetInProgress=true;clearTimeout(saveTimer);
+    try{
+      await saveQueue.catch(()=>{});
+      const blob=new Blob([JSON.stringify(appState,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+      link.href=url;link.download=`Backup_Pre_Reset_${String(display).replace(/[^a-z0-9_-]+/gi,"_")}_${new Date().toISOString().slice(0,10)}.json`;link.style.display="none";document.body.appendChild(link);link.click();link.remove();
+      await new Promise(resolve=>setTimeout(resolve,700));URL.revokeObjectURL(url);
+      const result=await window.gifuCloudCall({action:"reset_operational_scope",facility_ref:facility,reason:"Reset dei dati dell'impianto "+display,page:"archive"});
+      if(!result?.success||result.reset?.success!==true)throw new Error("Il server non ha confermato il reset dell'impianto.");
+      if(appState.records)delete appState.records[facility];
+      appState.pendingCloudPatches=(appState.pendingCloudPatches||[]).filter(item=>item.facility_ref!==facility);
+      appState.cloudSyncMeta=appState.cloudSyncMeta||{};for(const key of Object.keys(appState.cloudSyncMeta))if(key.startsWith(facility+"|"))delete appState.cloudSyncMeta[key];
+      const signatures={...(appState.dailySignatures||{})};for(const key of Object.keys(signatures))if(key.startsWith(facility+"|"))delete signatures[key];
+      appState.dailySignatures=signatures;window.gifuDailySignatureMap=signatures;
+      if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
+      renderArchive();renderDaysList();renderDailyForm();
+      const warning=result.storage_warning?"\nAttenzione: alcuni allegati potrebbero non essere stati eliminati: "+result.storage_warning:"";
+      alert(`L'impianto "${display}" è stato svuotato sul dispositivo e sul server. Gli altri impianti sono rimasti invariati.`+warning);
+    }catch(error){console.error("Reset impianto non riuscito:",error);alert("Reset dell'impianto non completato: "+(error?.message||"errore non identificato")+". Verifica lo stato dell'archivio remoto.");}
+    finally{resetInProgress=false;}
+  }
+  window.resetAllAppData=resetAllAppData;
+  window.resetSelectedFacilityData=resetSelectedFacilityData;
 
   function renderArchive() {
     const paperYear = document.getElementById("paperYear");
     if (paperYear && !paperYear.dataset.initialized) { paperYear.value = appState.seasonYear || new Date().getFullYear(); paperYear.dataset.initialized = "1"; }
     const target = document.getElementById("archiveYearsList");
     if (!target) return;
+    const resetSelect=document.getElementById("resetFacilitySelect");
+    if(resetSelect){const current=resetSelect.value;resetSelect.innerHTML='<option value="">Seleziona l\'impianto da svuotare</option>';(Array.isArray(appState.facilities)?appState.facilities:[]).forEach(fac=>{const option=document.createElement("option");option.value=fac;option.textContent=getFacilityDisplayTitle(fac);resetSelect.appendChild(option);});if(appState.facilities?.includes(current))resetSelect.value=current;}
     const years = getStoredYears();
     const seasonLabel = appState.selectedSeason === "estate" ? "Stagione estiva · Maggio–Ottobre" : "Stagione invernale · Novembre–Aprile";
     if (!years.length) {
