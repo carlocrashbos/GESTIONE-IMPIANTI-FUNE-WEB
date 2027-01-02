@@ -6924,13 +6924,11 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   cloudBusy=true;clearTimeout(cloudTimer);
   try{
    const remoteResult=await cloudCall({action:"get",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily"});
-   const remote=remoteResult.archive,records=cloudClone(remote?.records||{});
-   records[args.month_id]??={};records[args.month_id][String(args.day)]??={};
-   Object.assign(records[args.month_id][String(args.day)],args.patch||{});
-   const saved=await cloudCall({action:"save",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily",records,facility_settings:remote?.facility_settings||args.facility_settings||{},reset_marker:remoteResult.reset_marker||null,expected_version:Number(remote?.version)||0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+   const remote=remoteResult.archive;
+   const saved=await cloudCall({action:"patch_day",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily",month_id:args.month_id,day_id:String(args.day),patch:args.patch||{},facility_settings:remote?.facility_settings||args.facility_settings||{},reset_marker:remoteResult.reset_marker||null,expected_version:Number(remote?.version)||0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
    if(saved.conflict)throw new Error("Archivio modificato da un altro dispositivo. Ricarica la giornata e riprova.");
    const key=currentCloudKey(args.facility_ref,args.operational_year,args.season_type);cloudVersions.set(key,Number(saved.version)||0);
-   return {records,version:Number(saved.version)||0,reset_marker:remoteResult.reset_marker||null,facility_settings:remote?.facility_settings||args.facility_settings||{}};
+   return {records:saved.records,version:Number(saved.version)||0,reset_marker:saved.reset_marker||remoteResult.reset_marker||null,facility_settings:saved.facility_settings||remote?.facility_settings||args.facility_settings||{}};
   }finally{cloudBusy=false;if(cloudAgain){cloudAgain=false;cloudSyncCurrent();}}
  };
  function cloudClone(v){return v===undefined?undefined:JSON.parse(JSON.stringify(v));}
