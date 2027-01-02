@@ -7542,5 +7542,18 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});
   else init();
 })();
-</script></body>
+</script><script id="gifu-pwa-service-worker">
+(function(){
+  if(!("serviceWorker" in navigator))return;
+  // Service Worker solo in contesti supportati (HTTPS/localhost).
+  // L'APK WebView continua a usare il pacchetto HTML locale e non viene alterato.
+  if(location.protocol!=="https:"&&location.hostname!=="localhost"&&location.hostname!=="127.0.0.1")return;
+  window.addEventListener("load",function(){
+    navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(function(error){
+      console.warn("Registrazione PWA non riuscita:",error);
+    });
+  },{once:true});
+})();
+</script>
+</body>
 </html>
