@@ -3658,12 +3658,12 @@ table.excel-sheet th.preview-tend-right {
     if(p.role==="admin" || p.role==="co_admin") return true;
     if(p.write!==true || p["features.edit_current"]!==true) return false;
     if(selectedDayIsPast() && p["features.edit_history"]!==true) return false;
-    // Inserimento giornaliero + scrittura + modifica registrazioni abilita
-    // la compilazione integrale della scheda, comprese note, foto e meteo.
-    const fullDailyEntry=p["pages.daily"]===true;
-    if(field==="note" && !fullDailyEntry && p["features.notes"]!==true) return false;
-    if(field==="allegati" && !fullDailyEntry && p["features.attachments"]!==true) return false;
-    if((field==="meteo" || field==="temperatura") && !fullDailyEntry && p["features.weather_temperature"]!==true) return false;
+    // I permessi delle singole funzioni restano indipendenti dalla pagina:
+    // l'accesso a Inserimento giornaliero non concede automaticamente note,
+    // allegati o modifiche a meteo/temperature.
+    if(field==="note" && p["features.notes"]!==true) return false;
+    if(field==="allegati" && p["features.attachments"]!==true) return false;
+    if((field==="meteo" || field==="temperatura") && p["features.weather_temperature"]!==true) return false;
     return true;
   }
   function rejectLocalEdit(field) {
