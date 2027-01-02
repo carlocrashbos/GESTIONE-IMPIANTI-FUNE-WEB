@@ -5334,7 +5334,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       try {
         const imported = JSON.parse(e.target.result);
         if(imported?.format==="gifu-complete-backup-v1") {
-          if(!imported.local?.state?.records || !Array.isArray(imported.local.state.facilities) || !imported.server?.tables || imported.server.attachments_complete!==true) throw new Error("Backup completo non valido o allegati non verificati.");
+          const requiredBackupTables=["shared_season_archives","shared_archive_events","daily_signature_events","activity_log","audit_log","archive_reset_markers","operational_settings","user_accounts","user_permissions","admins","devices","emergency_grants","access_history","pending_admin_invites","admin_invites","bootstrap_invitation_state"];
+          if(!imported.local?.state?.records || !Array.isArray(imported.local.state.facilities) || !imported.server?.tables || imported.server.attachments_complete!==true || requiredBackupTables.some(name=>!Array.isArray(imported.server.tables[name]))) throw new Error("Backup completo non valido: una o più tabelle mancano o hanno un formato errato, oppure gli allegati non sono verificati.");
           if(!confirm("Hai selezionato un backup COMPLETO. Il ripristino reinserirà gli archivi centrali e sostituirà i dati locali di questo dispositivo. Gli account e gli storici amministrativi attuali saranno preservati. Vuoi continuare?"))return;
           if(!navigator.onLine)throw new Error("Per il ripristino centrale serve la connessione.");
           const {data:sessionResult,error:sessionError}=await db().auth.getSession();
@@ -5361,7 +5362,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
           renderAppHeader(); renderMonthChips(); renderDailyForm(); renderDaysList(); renderArchive(); populateComparisonMonths();
           showToast("Backup ripristinato!");
         } else alert("File non valido: non è un backup completo del Registro Impianti.");
-      } catch (err) { alert("Errore durante la lettura del file JSON."); }
+      } catch (err) { alert("Ripristino non completato: "+(err?.message||String(err))); }
     };
     reader.readAsText(file);
   }
