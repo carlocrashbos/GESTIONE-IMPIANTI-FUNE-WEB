@@ -2853,7 +2853,14 @@ table.excel-sheet th.preview-tend-right {
         <button type="button" class="sheet-action-btn btn-main admin-acquire-entry" onclick="openAcquisitionModal()">📷 Acquisisci registrazioni</button>
         <button type="button" class="sheet-action-btn btn-main admin-enter-app" onclick="adminEnterApplication()">↗ Entra nell'applicazione</button>
         <p class="admin-help">Importa registrazioni da fotografie, PDF, Excel o file JSON.</p>
-                <div class="admin-function-grid">
+        <details class="admin-accordion" id="adminBackupSection"><summary>Backup e ripristino archivi</summary><div class="admin-accordion-body">
+          <p class="admin-help">Operazioni riservate all'amministratore. Il backup completo attuale si interrompe se rileva allegati non esportabili: non procedere a reset finché non è disponibile un backup verificato.</p>
+          <button type="button" class="sheet-action-btn btn-main" onclick="exportBackupJSON()">💾 Crea backup completo</button>
+          <button type="button" class="sheet-action-btn btn-alt" onclick="chooseBackupFile()">📂 Ripristina da backup</button>
+          <div id="adminBackupStatus" class="admin-help" role="status">Backup mirato e gestione completa degli allegati sono in fase di completamento.</div>
+          <button type="button" class="sheet-action-btn btn-alt admin-subwindow-close" onclick="this.closest('details').open=false">Chiudi</button>
+        </div></details>
+        <div class="admin-function-grid">
 <details class="admin-accordion admin-create"><summary>Crea nuovo utente</summary><div class="admin-accordion-body">
         <div class="admin-section-title">Crea nuovo utente</div>
         <div class="admin-field">
@@ -2967,8 +2974,7 @@ table.excel-sheet th.preview-tend-right {
       <button type="button" class="sheet-action-btn btn-main" onclick="openPrintPreview()">👁️ Anteprima PDF</button>
       <button type="button" class="sheet-action-btn btn-alt" onclick="printSelectedSheets()">🖨️ Stampa / Crea PDF</button>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
-        <button type="button" class="sheet-action-btn btn-alt" onclick="exportBackupJSON()">💾 Salva Backup</button>
-        <button type="button" class="sheet-action-btn btn-alt" onclick="chooseBackupFile()">📂 Carica Backup</button>
+
       </div>
       <input type="file" id="importFile" style="display:none" onchange="importBackupJSON(event)">
       <button type="button" class="sheet-action-btn btn-warn" style="margin-top:4px;" onclick="closeExportModal(); clearCurrentMonth();">
@@ -5274,7 +5280,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   }
 
   async function exportBackupJSON() {
-    const backupButton = document.querySelector('#exportModal button[onclick="exportBackupJSON()"]');
+    const backupButton = document.querySelector('#adminBackupSection button[onclick="exportBackupJSON()"]');
     if (backupButton) { backupButton.disabled = true; backupButton.textContent = "Preparazione backup…"; }
     try {
       clearTimeout(saveTimer);
