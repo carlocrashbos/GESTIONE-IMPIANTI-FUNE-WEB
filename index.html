@@ -5605,6 +5605,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   }
 
   let resetInProgress = false;
+  // Stato reset esposto in sola lettura agli script separati di sincronizzazione.
+  window.gifuIsResetInProgress = () => resetInProgress;
 
   async function resetAllAppData() {
     if(resetInProgress)return;
@@ -7057,7 +7059,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  window.gifuGetSeasonBucket=getSeasonBucket;
  let gifuPendingFlushBusy=false;
  async function gifuFlushPendingCloudPatches(){
-  if(resetInProgress||gifuPendingFlushBusy||!navigator.onLine)return;
+  if(window.gifuIsResetInProgress()||gifuPendingFlushBusy||!navigator.onLine)return;
   try{await (window.gifuAppStateReady||Promise.resolve())}catch(_){}
   const queue=Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches:[];
   if(!queue.length)return;
@@ -7066,7 +7068,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   let completed=0;
   try{
    for(const item of [...queue]){
-    if(resetInProgress||!navigator.onLine)break;
+    if(window.gifuIsResetInProgress()||!navigator.onLine)break;
     if(item.blocked_reason)continue;
     try{
      const saved=await window.gifuServerSaveDaily(item);
@@ -7128,7 +7130,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   }finally{gifuPendingFlushBusy=false;}
  }
  async function gifuFlushPendingAttachmentUploads(){
-  if(resetInProgress||!navigator.onLine||gifuPendingAttachmentBusy)return;
+  if(window.gifuIsResetInProgress()||!navigator.onLine||gifuPendingAttachmentBusy)return;
   try{await (window.gifuAppStateReady||Promise.resolve())}catch(_){}
   const queue=Array.isArray(appState.pendingAttachmentUploads)?appState.pendingAttachmentUploads:[];
   if(!queue.length)return;
@@ -7136,7 +7138,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   gifuPendingAttachmentBusy=true;let completed=0;
   try{
    for(const item of [...queue]){
-    if(resetInProgress||!navigator.onLine)break;
+    if(window.gifuIsResetInProgress()||!navigator.onLine)break;
     try{
      let objectPath=item.object_path||"",bucketName=item.storage_bucket||"gifu-daily-attachments";
      if(!objectPath){
