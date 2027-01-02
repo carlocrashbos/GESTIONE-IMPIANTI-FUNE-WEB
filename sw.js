@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gifu-shell-v3';
+const CACHE_NAME = 'gifu-shell-v4';
 const RUNTIME_CACHE = 'gifu-runtime-v1';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 const SUPABASE_SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
