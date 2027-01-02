@@ -4277,7 +4277,15 @@ table.excel-sheet th.preview-tend-right {
       throw error;
     }
     if(typeof window.gifuSetSeasonBucket!=="function")throw new Error("Aggiornamento archivio locale non disponibile.");
-    const localRecords=cloudClone(result.records||{});localRecords[m.id]??={};localRecords[m.id][day]??={};Object.assign(localRecords[m.id][day],patch);
+    const localRecords=cloudClone(result.records||{});localRecords[m.id]??={};localRecords[m.id][day]??={};
+    const priorLocalRecord=getDayRecord(fac,year,m.id,Number(day));
+    const pendingLocalAttachments=(Array.isArray(priorLocalRecord.allegati)?priorLocalRecord.allegati:[]).filter(att=>att?.pending_upload===true&&att.local_id);
+    Object.assign(localRecords[m.id][day],patch);
+    if(pendingLocalAttachments.length){
+      const submitted=Array.isArray(patch.allegati)?patch.allegati:(Array.isArray(localRecords[m.id][day].allegati)?localRecords[m.id][day].allegati:[]);
+      const ids=new Set(submitted.map(att=>att?.local_id).filter(Boolean));
+      localRecords[m.id][day].allegati=[...submitted,...pendingLocalAttachments.filter(att=>!ids.has(att.local_id))];
+    }
     window.gifuSetSeasonBucket(fac,year,season,localRecords);
     if(result.facility_settings)appState.facilitySettings[fac]=result.facility_settings;
     const key=[fac,year,season].join("|");
