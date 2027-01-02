@@ -7118,7 +7118,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
      const key=currentCloudKey(item.facility_ref,item.operational_year,item.season_type);
      window.gifuAppState.cloudSyncMeta??={};
      window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(saved.records||{}),baseVersion:Number(saved.version)||0,conflict:false};
-     if(dbHandle)await idbPut("main",window.gifuAppState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(window.gifuAppState));
+     await window.gifuPersistStateNow();
      completed++;
     }catch(error){
      const message=String(error?.message||"errore server");
@@ -7129,7 +7129,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       queuedItem.blocked_reason="concurrent_edit";queuedItem.blocked_message=message;queuedItem.blocked_at=new Date().toISOString();
      }
      if(queuedItem?.blocked_reason){
-      try{if(dbHandle)await idbPut("main",window.gifuAppState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(window.gifuAppState));}catch(storageError){console.error("Impossibile salvare il blocco della modifica offline:",storageError);}
+      try{await window.gifuPersistStateNow();}catch(storageError){console.error("Impossibile salvare il blocco della modifica offline:",storageError);}
       cloudStatus(queuedItem.blocked_reason==="signed_day"?"Modifica offline bloccata: giornata firmata da un altro dispositivo. Dato conservato sul dispositivo; serve una verifica amministrativa.":"Conflitto tra dispositivi: la modifica è conservata localmente e non verrà sovrascritta. Serve una verifica prima della sincronizzazione.","warn");
      }else cloudStatus("Sincronizzazione in attesa: "+message+". I dati restano sul dispositivo.","warn");
      break;
@@ -7174,25 +7174,25 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       // Persist the path only after the bytes are actually uploaded. Otherwise a failed
       // upload would leave a path in the queue and the retry could skip the upload step.
       item.object_path=objectPath;item.storage_bucket=bucketName;
-      if(dbHandle)await idbPut("main",window.gifuAppState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(window.gifuAppState));
+      await window.gifuPersistStateNow();
      }
      if(item.upload_confirmed!==true){
       const confirm=await cloudCall({action:"attachment_confirm_upload",facility_ref:item.facility_ref,season_type:item.season_type,operational_year:item.operational_year,month_id:item.month_id,day_id:item.day_id,object_path:objectPath,file_name:item.name,mime_type:item.type,file_size:item.size,page:"daily",device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
       if(!confirm?.success)throw new Error("Conferma allegato non riuscita.");
       item.upload_confirmed=true;
-      if(dbHandle)await idbPut("main",window.gifuAppState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(window.gifuAppState));
+      await window.gifuPersistStateNow();
      }
      const bucket=window.gifuGetSeasonBucket?.(item.facility_ref,item.operational_year,item.season_type);
      const record=bucket?.[item.month_id]?.[String(item.day_id)];
      if(!record)throw new Error("Giornata locale non trovata: allegato mantenuto in coda.");
      const attachments=Array.isArray(record.allegati)?record.allegati:[];
      const target=attachments.find(a=>a.local_id===item.id);
-     if(!target){window.gifuAppState.pendingAttachmentUploads=window.gifuAppState.pendingAttachmentUploads.filter(x=>x.id!==item.id);if(dbHandle)await idbPut("main",window.gifuAppState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(window.gifuAppState));completed++;continue;}
+     if(!target){window.gifuAppState.pendingAttachmentUploads=window.gifuAppState.pendingAttachmentUploads.filter(x=>x.id!==item.id);await window.gifuPersistStateNow();completed++;continue;}
      const finalized={...target,storage_bucket:bucketName,object_path:objectPath,pending_upload:false};
      delete finalized.local_id;
      const next=attachments.map(a=>a.local_id===item.id?finalized:a);
      item.finalize_event_id=item.finalize_event_id||crypto.randomUUID();
-     if(dbHandle)await idbPut("main",window.gifuAppState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(window.gifuAppState));
+     await window.gifuPersistStateNow();
      const remoteAttachmentBase=attachments.filter(att=>att?.pending_upload!==true).map(att=>{const clean={...att};delete clean.cachedData;delete clean.data;delete clean.local_id;return clean;});
      const saved=await window.gifuServerSaveDaily({facility_ref:item.facility_ref,season_type:item.season_type,operational_year:item.operational_year,month_id:item.month_id,day:String(item.day_id),patch:{allegati:next},base_patch:{allegati:remoteAttachmentBase},facility_settings:window.gifuAppState.facilitySettings?.[item.facility_ref]||{},event_id:item.finalize_event_id,device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
      if(!saved||!Number.isInteger(Number(saved.version)))throw new Error("Il server non ha confermato il salvataggio del riferimento allegato.");
@@ -7203,7 +7203,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
      window.gifuAppState.pendingAttachmentUploads=window.gifuAppState.pendingAttachmentUploads.filter(x=>x.id!==item.id);
      const key=[item.facility_ref,Number(item.operational_year),item.season_type].join("|");
      window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:JSON.parse(JSON.stringify(saved.records||{})),baseVersion:Number(saved.version),conflict:false};
-     if(dbHandle)await idbPut("main",window.gifuAppState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(window.gifuAppState));
+     await window.gifuPersistStateNow();
      completed++;
     }catch(error){
      cloudStatus("Allegato ancora in attesa: "+(error?.message||"errore di caricamento")+". Il file resta conservato sul dispositivo.","warn");
