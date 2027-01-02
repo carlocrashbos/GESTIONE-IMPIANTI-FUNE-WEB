@@ -4229,7 +4229,9 @@ table.excel-sheet th.preview-tend-right {
     const signatureKey=[fac,season,year,m.id,day].join("|");
     if(window.gifuDailySignatureMap?.[signatureKey]?.action==="signed")throw new Error("Giornata firmata dal Capo Servizio: modifica bloccata. Chiedi all’amministratore di riaprire la giornata.");
     const eventId=crypto.randomUUID();
-    const queued={id:eventId,event_id:eventId,facility_ref:fac,season_type:season,operational_year:year,month_id:m.id,day,patch:JSON.parse(JSON.stringify(patch)),facility_settings:appState.facilitySettings?.[fac]||{},device_label:(navigator.userAgent||"Dispositivo").slice(0,160),created_at:new Date().toISOString()};
+    const currentDay=getDayRecord(fac,year,m.id,Number(day));
+    const basePatch={};for(const field of Object.keys(patch))basePatch[field]=JSON.parse(JSON.stringify(currentDay[field]??null));
+    const queued={id:eventId,event_id:eventId,facility_ref:fac,season_type:season,operational_year:year,month_id:m.id,day,patch:JSON.parse(JSON.stringify(patch)),base_patch:basePatch,facility_settings:appState.facilitySettings?.[fac]||{},device_label:(navigator.userAgent||"Dispositivo").slice(0,160),created_at:new Date().toISOString()};
     if(!navigator.onLine){
       const bucket=window.gifuGetSeasonBucket?window.gifuGetSeasonBucket(fac,year,season):null;
       if(!bucket)throw new Error("Archivio locale non disponibile: modifica non salvata.");
@@ -7107,7 +7109,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
      const next=attachments.map(a=>a.local_id===item.id?finalized:a);
      item.finalize_event_id=item.finalize_event_id||crypto.randomUUID();
      if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
-     const saved=await window.gifuServerSaveDaily({facility_ref:item.facility_ref,season_type:item.season_type,operational_year:item.operational_year,month_id:item.month_id,day:String(item.day_id),patch:{allegati:next},facility_settings:appState.facilitySettings?.[item.facility_ref]||{},event_id:item.finalize_event_id,device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+     const remoteAttachmentBase=attachments.filter(att=>att?.pending_upload!==true).map(att=>{const clean={...att};delete clean.cachedData;delete clean.data;delete clean.local_id;return clean;});
+     const saved=await window.gifuServerSaveDaily({facility_ref:item.facility_ref,season_type:item.season_type,operational_year:item.operational_year,month_id:item.month_id,day:String(item.day_id),patch:{allegati:next},base_patch:{allegati:remoteAttachmentBase},facility_settings:appState.facilitySettings?.[item.facility_ref]||{},event_id:item.finalize_event_id,device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
      if(!saved||!Number.isInteger(Number(saved.version)))throw new Error("Il server non ha confermato il salvataggio del riferimento allegato.");
      window.gifuSetSeasonBucket(item.facility_ref,item.operational_year,item.season_type,saved.records||{});
      const localBucket=window.gifuGetSeasonBucket(item.facility_ref,item.operational_year,item.season_type);
@@ -7145,7 +7148,19 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
    if(window.gifuDailySignatureMap?.[signatureKey]?.action==="signed")throw new Error("Giornata firmata dal Capo Servizio su un altro dispositivo: modifica non sincronizzata. Chiedi all’amministratore di riaprire la giornata.");
    const records=cloudClone(remote?.records||{});
    records[args.month_id]??={};records[args.month_id][String(args.day)]??={};
-   Object.assign(records[args.month_id][String(args.day)],args.patch||{});
+   const currentDay=records[args.month_id][String(args.day)];
+   const basePatch=args.base_patch&&typeof args.base_patch==="object"?args.base_patch:null;
+   if(basePatch){
+    const changed=[];
+    for(const field of Object.keys(args.patch||{})){
+     const baseValue=Object.prototype.hasOwnProperty.call(basePatch,field)?basePatch[field]:null;
+     const remoteValue=currentDay[field]??null;
+     const intendedValue=args.patch[field]??null;
+     if(!sameJson(remoteValue,baseValue)&&!sameJson(remoteValue,intendedValue))changed.push(field);
+    }
+    if(changed.length)throw new Error("Conflitto multi-dispositivo: "+changed.join(", ")+ " è stato modificato anche su un altro dispositivo. La tua modifica resta conservata e richiede una verifica.");
+   }
+   Object.assign(currentDay,args.patch||{});
    // Local-only queued attachments must never be serialized into the remote archive.
    // Their upload queue commits them after the binary object has reached private Storage.
    for(const days of Object.values(records)){
