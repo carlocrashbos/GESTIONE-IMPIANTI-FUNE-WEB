@@ -6895,9 +6895,19 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
    records[args.month_id]??={};records[args.month_id][String(args.day)]??={};
    Object.assign(records[args.month_id][String(args.day)],args.patch||{});
    const saved=await cloudCall({action:"save",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily",records,facility_settings:remote?.facility_settings||args.facility_settings||{},expected_version:Number(remote?.version)||0,event_id:args.event_id||crypto.randomUUID(),device_label:args.device_label||(navigator.userAgent||"Dispositivo").slice(0,160)});
-   if(saved.conflict)throw new Error("Archivio modificato da un altro dispositivo. Ricarica la giornata e riprova.");
-   const key=currentCloudKey(args.facility_ref,args.operational_year,args.season_type);cloudVersions.set(key,Number(saved.version)||0);
-   return {records,version:Number(saved.version)||0,facility_settings:remote?.facility_settings||args.facility_settings||{}};
+   // Never treat a version conflict or incomplete server response as a successful queue delivery.
+   if(saved?.conflict===true||saved?.success!==true)throw new Error("Archivio modificato da un altro dispositivo. La modifica resta in attesa; riprova dopo la riconciliazione.");
+   let confirmedRecords=records,confirmedVersion=Number(saved.version);
+   if(saved.duplicate===true||!Number.isInteger(confirmedVersion)||confirmedVersion<1){
+    // A previous attempt may have committed while its response was lost.
+    // The RPC confirms duplicate event IDs; read back the authoritative archive before removing the queue item.
+    const check=await cloudCall({action:"get",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily"});
+    if(!check?.archive||!Number.isInteger(Number(check.archive.version)))throw new Error("Evento già ricevuto ma conferma archivio non disponibile. La modifica resta in attesa.");
+    confirmedRecords=check.archive.records||{};
+    confirmedVersion=Number(check.archive.version);
+   }
+   const key=currentCloudKey(args.facility_ref,args.operational_year,args.season_type);cloudVersions.set(key,confirmedVersion);
+   return {records:confirmedRecords,version:confirmedVersion,facility_settings:remote?.facility_settings||args.facility_settings||{}};
   }finally{cloudBusy=false;if(cloudAgain){cloudAgain=false;cloudSyncCurrent();}}
  };
  function cloudClone(v){return v===undefined?undefined:JSON.parse(JSON.stringify(v));}
