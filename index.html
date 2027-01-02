@@ -2856,8 +2856,10 @@ table.excel-sheet th.preview-tend-right {
           <button type="button" class="sheet-action-btn btn-alt admin-subwindow-close" onclick="this.closest('details').open=false">Chiudi</button>
         </div></details>
         <details class="admin-accordion" id="adminResetSection"><summary>Reset dei dati operativi</summary><div class="admin-accordion-body">
-          <p class="admin-help">Attenzione: la funzione attuale esegue un reset operativo globale dopo aver preparato il backup completo. Non è ancora disponibile la selezione separata di impianti, archivi, allegati e dati locali. Non eseguire finché il backup non è stato scaricato e verificato.</p>
-          <button type="button" onclick="resetAllAppData()" style="width:100%;padding:13px 16px;border:0;border-radius:11px;background:#b91c1c;color:#fff;font-size:0.875rem;font-weight:800;cursor:pointer;">🗑️ RESET OPERATIVO GLOBALE</button>
+          <p class="admin-help">Operazione provvisoria: conserva esclusivamente l'archivio Inverno 2026–2027, mese DICEMBRE, dell'impianto Telecabina Tulot Rinvio. Mantiene impianto, configurazioni, utenti, permessi e storici amministrativi. Elimina gli altri archivi operativi e gli eventi di firma/sincronizzazione associati.</p>
+          <p class="admin-help" style="color:#991b1b;font-weight:700;">Prima di procedere, verifica di avere conservato il file Backup_Completo_Impianti_A_Fune nei Download. L'operazione non è annullabile dall'app.</p>
+          <button type="button" id="keepDecemberResetBtn" onclick="resetKeepOnlyDecember2026()" style="width:100%;padding:13px 16px;border:0;border-radius:11px;background:#b91c1c;color:#fff;font-size:0.875rem;font-weight:800;cursor:pointer;">🗑️ MANTIENI SOLO DICEMBRE 2026</button>
+          <div id="keepDecemberResetStatus" class="admin-help" role="status"></div>
           <button type="button" class="sheet-action-btn btn-alt admin-subwindow-close" onclick="this.closest('details').open=false">Chiudi</button>
         </div></details>
         <div class="admin-function-grid">
@@ -5541,6 +5543,62 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       console.error("Errore durante il reset totale:",err);
       alert("Operazione non completata integralmente.\n\n"+String(err?.message||err)+"\n\nNon ripetere il reset senza prima verificare lo stato del backup e dell'archivio centrale.");
     } finally { resetInProgress=false; }
+  }
+
+
+  async function resetKeepOnlyDecember2026() {
+    if (resetInProgress) return;
+    const facilityRef = "facility::TELECABINA%20TULOT::rinvio";
+    const confirmText = "CONFERMO MANTIENI SOLO DICEMBRE 2026";
+    if (!window.confirm("RESET PROVVISORIO\\n\\nRimarranno soltanto le registrazioni di DICEMBRE 2026 dell'impianto TELECABINA TULOT RINVIO. Verranno eliminati gli altri archivi operativi centrali e locali. Impianto, configurazioni, utenti, permessi e storici amministrativi saranno mantenuti.\\n\\nHai verificato di avere il backup completo nei Download?")) return;
+    const typed = window.prompt("Per autorizzare il reset scrivi esattamente:\\n" + confirmText);
+    if (typed !== confirmText) { alert("Conferma non corrispondente. Nessun dato è stato cancellato."); return; }
+    resetInProgress = true;
+    const button = document.getElementById("keepDecemberResetBtn");
+    const status = document.getElementById("keepDecemberResetStatus");
+    if (button) { button.disabled = true; button.textContent = "Reset in corso…"; }
+    if (status) status.textContent = "Verifica connessione e sincronizzazione in corso…";
+    try {
+      clearTimeout(saveTimer);
+      await saveQueue;
+      if (!navigator.onLine) throw new Error("Connessione assente: reset annullato.");
+      if (typeof window.gifuCloudCall !== "function") throw new Error("Collegamento Supabase non disponibile.");
+      const serverResult = await window.gifuCloudCall({
+        action: "keep_only_december_2026",
+        facility_ref: facilityRef,
+        reason: "Reset provvisorio richiesto dall'amministratore: mantenere solo dicembre 2026."
+      });
+      if (serverResult?.success !== true || serverResult?.reset?.success !== true) throw new Error(serverResult?.error || "Il server non ha confermato il reset.");
+      const current = appState;
+      const keptFacility = current.records?.[facilityRef]?.["2026"]?.inverno?.DICEMBRE;
+      if (!keptFacility || typeof keptFacility !== "object") throw new Error("ATTENZIONE: reset centrale eseguito, ma dicembre 2026 non è presente nella copia locale. Non effettuare altre modifiche: serve riallineamento assistito.");
+      const newRecords = { [facilityRef]: { "2026": { inverno: { DICEMBRE: keptFacility } } } };
+      const cleanedState = {
+        ...current,
+        records: newRecords,
+        selectedFacility: facilityRef,
+        seasonYear: 2026,
+        selectedSeason: "inverno",
+        activeMonthIdx: ALL_MONTHS.findIndex(m => m.id === "DICEMBRE" && m.season === "inverno"),
+        activeDay: 1
+      };
+      appState = cleanedState;
+      if (dbHandle) await idbPut("main", cleanedState);
+      else localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanedState));
+      for (const legacyKey of ["registro_impianti_estiva_v1","registro_impianti_invernale_v1"]) localStorage.removeItem(legacyKey);
+      setSeasonMonths();
+      renderAppHeader(); renderMonthChips(); renderDailyForm(); renderDaysList(); populateComparisonMonths(); renderArchive(); switchView("daily"); closeFacilityModal();
+      if (status) status.textContent = "Reset completato. Conservato solo dicembre 2026.";
+      showToast("Reset selettivo completato · conservato dicembre 2026");
+      alert("Reset completato. È stato mantenuto dicembre 2026 per Telecabina Tulot Rinvio. Impianto, configurazioni, utenti, permessi e storici amministrativi sono stati conservati. Conserva il backup originale.");
+    } catch (error) {
+      console.error("Reset provvisorio dicembre 2026:", error);
+      if (status) status.textContent = "Reset non completato integralmente: " + String(error?.message || error);
+      alert("Reset non completato integralmente.\\n\\n" + String(error?.message || error) + "\\n\\nNon ripetere l'operazione prima di verificare lo stato centrale e locale.");
+    } finally {
+      resetInProgress = false;
+      if (button) { button.disabled = false; button.textContent = "🗑️ MANTIENI SOLO DICEMBRE 2026"; }
+    }
   }
 
   function renderArchive() {
