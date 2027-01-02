@@ -4331,6 +4331,10 @@ table.excel-sheet th.preview-tend-right {
     }
   }
 
+
+  // Bridge pubblici installati subito dopo la definizione della funzione UI.
+  window.gifuRenderDailyForm = function () { return renderDailyForm.apply(null, arguments); };
+
   function renderDaysList() {
     const container = document.getElementById("daysListContainer");
     if (!appState.selectedFacility || !appState.seasonYear) {
