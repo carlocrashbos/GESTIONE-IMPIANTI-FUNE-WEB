@@ -5560,7 +5560,11 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     if (status) status.textContent = "Verifica connessione e sincronizzazione in corso…";
     try {
       clearTimeout(saveTimer);
+      clearTimeout(cloudTimer);
       await saveQueue;
+      let syncWait=0;
+      while (cloudBusy && syncWait<200) { await new Promise(resolve=>setTimeout(resolve,100)); syncWait++; }
+      if (cloudBusy) throw new Error("Sincronizzazione ancora in corso: reset annullato. Riprova tra qualche secondo.");
       if (!navigator.onLine) throw new Error("Connessione assente: reset annullato.");
       if (typeof window.gifuCloudCall !== "function") throw new Error("Collegamento Supabase non disponibile.");
       const current = appState;
@@ -7012,7 +7016,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  function setSeasonBucket(fac,year,season,value){appState.records??={};appState.records[fac]??={};appState.records[fac][String(year)]??={};appState.records[fac][String(year)][season]=value&&typeof value==="object"?value:{};}
  window.gifuSetSeasonBucket=setSeasonBucket;
  function sameJson(a,b){try{return JSON.stringify(a??{})===JSON.stringify(b??{})}catch(_){return false}}
- async function cloudCall(body){if(["backup_export","backup_restore","reset_operational_scope"].includes(body?.action)&&typeof window.gifuAdminCloudCall==="function")return await window.gifuAdminCloudCall(body);const c=db();const {data,error}=await c.functions.invoke("gifu-shared-archive",{body});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);return data;}
+ async function cloudCall(body){if(["backup_export","backup_restore","reset_operational_scope","keep_only_december_2026"].includes(body?.action)&&typeof window.gifuAdminCloudCall==="function")return await window.gifuAdminCloudCall(body);const c=db();const {data,error}=await c.functions.invoke("gifu-shared-archive",{body});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);return data;}
  window.gifuCloudCall=cloudCall;
  window.gifuServerSaveDaily=async function(args){
   if(!navigator.onLine)throw new Error("Connessione al server assente: nessuna modifica è stata salvata.");
@@ -7062,7 +7066,9 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   return {value:cloudClone(local),conflicts:[path||"(radice)"]};
  }
  async function cloudSyncCurrent(options={}){
+  if(resetInProgress)return;
   try{await (window.gifuAppStateReady||Promise.resolve())}catch(_){}
+  if(resetInProgress)return;
   if(cloudBusy){cloudAgain=true;if(options.pull)cloudAgainPull=true;return}cloudBusy=true;
   try{
    const {data:sessionResult,error:sessionError}=await db().auth.getSession();if(sessionError)throw sessionError;if(!sessionResult.session)return;
