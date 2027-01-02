@@ -4160,6 +4160,7 @@ table.excel-sheet th.preview-tend-right {
       const bucket=window.gifuGetSeasonBucket?window.gifuGetSeasonBucket(fac,year,season):null;
       if(!bucket)throw new Error("Archivio locale non disponibile: modifica non salvata.");
       bucket[m.id]??={};bucket[m.id][day]??={};
+      const previousRecord=JSON.parse(JSON.stringify(bucket[m.id][day]));
       Object.assign(bucket[m.id][day],queued.patch);
       normalizeOperationalRecord(bucket[m.id][day]);
       appState.pendingCloudPatches=Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches:[];
@@ -4167,6 +4168,7 @@ table.excel-sheet th.preview-tend-right {
       try{
         if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
       }catch(error){
+        bucket[m.id][day]=previousRecord;
         appState.pendingCloudPatches=appState.pendingCloudPatches.filter(item=>item.id!==eventId);
         throw new Error("Salvataggio locale non riuscito: "+(error?.message||"spazio o archivio non disponibile"));
       }
@@ -6846,6 +6848,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   try{await (window.gifuAppStateReady||Promise.resolve())}catch(_){}
   const queue=Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches:[];
   if(!queue.length)return;
+  try{const session=await db().auth.getSession();if(!session.data?.session)return;}catch(_){return;}
   gifuPendingFlushBusy=true;
   let completed=0;
   try{
@@ -6981,7 +6984,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   finally{cloudBusy=false;if(cloudAgain){cloudAgain=false;cloudSyncCurrent()}}
  }
  window.gifuQueueCloudSync=function(){clearTimeout(cloudTimer);cloudTimer=setTimeout(()=>cloudSyncCurrent(),1800)};
- window.gifuSyncNow=function(){return cloudSyncCurrent({pull:true})};
+ window.gifuSyncNow=async function(){await gifuFlushPendingCloudPatches();return cloudSyncCurrent({pull:true})};
+ setTimeout(()=>gifuFlushPendingCloudPatches(),1800);
  window.addEventListener("online",async()=>{await gifuFlushPendingCloudPatches();await cloudSyncCurrent({pull:true,silentPermissionErrors:true});});
 
   // Misura il badge in base ai pulsanti reali. Condiviso tra accesso admin diretto e operatore.
