@@ -6252,7 +6252,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
         userLabel.style.background = "#e0f2fe";
         userLabel.style.border = "1.5px solid #0284c7";
         userLabel.style.color = "#075985";
-        userLabel.style.fontSize = "clamp(12px,3.2vw,16px)";
+        userLabel.style.fontSize = "12px";
         userLabel.style.fontWeight = "850";
         userLabel.style.lineHeight = "1.2";
         userLabel.style.whiteSpace = "normal";
@@ -6267,6 +6267,14 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       const app = document.querySelector(".android-app");
       if (app) app.scrollIntoView({ block: "start", behavior: "auto" });
       if (typeof renderDailyForm === "function") renderDailyForm();
+      // Seconda misurazione dopo che la schermata principale è stata aggiornata.
+      // Evita che le dimensioni temporanee del login restino applicate al badge.
+      requestAnimationFrame(() => {
+        if (typeof window.gifuFitAdminBadgeToButtons === "function") window.gifuFitAdminBadgeToButtons();
+        setTimeout(() => {
+          if (typeof window.gifuFitAdminBadgeToButtons === "function") window.gifuFitAdminBadgeToButtons();
+        }, 250);
+      });
     } catch (error) {
       window.gifuOperatorPermissions = null;
       status(error?.message || "Impossibile verificare i privilegi amministrativi.", "error");
@@ -6933,7 +6941,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     badge.style.setProperty("max-height",height+"px","important");
     badge.style.setProperty("padding","0 8px","important");
     badge.style.setProperty("margin","0","important");
-    badge.style.setProperty("font-size",getComputedStyle(logoutButton).fontSize,"important");
+    badge.style.setProperty("letter-spacing","-0.25px","important");
+    badge.style.setProperty("font-weight","800","important");
     badge.style.setProperty("line-height","1.1","important");
     badge.style.setProperty("white-space","nowrap","important");
     badge.style.setProperty("text-align","center","important");
@@ -6942,6 +6951,24 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     badge.style.setProperty("align-items","center","important");
     badge.style.setProperty("justify-content","center","important");
     badge.style.setProperty("flex","0 0 "+width+"px","important");
+    // Adatta il carattere al testo effettivo senza modificare la larghezza del badge.
+    var label=(badge.textContent||"").trim();
+    var available=Math.max(0,badge.clientWidth-16);
+    var fontFamily=getComputedStyle(badge).fontFamily;
+    var canvas=document.createElement("canvas");
+    var ctx=canvas.getContext("2d");
+    var chosen=8;
+    if(label.toLocaleUpperCase("it-IT")==="AMMINISTRATORE"){
+      chosen=12;
+    }else if(ctx){
+      for(var size=14;size>=8;size-=0.5){
+        ctx.font="800 "+size+"px "+fontFamily;
+        var measured=ctx.measureText(label).width+Math.max(0,label.length-1)*0.25;
+        if(measured<=available){chosen=size;break;}
+      }
+    }
+    badge.style.setProperty("font-size",chosen+"px","important");
+    badge.style.setProperty("overflow","hidden","important");
     return true;
   }
   function gifuScheduleAdminBadgeFit(){
