@@ -5284,6 +5284,30 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     }
   }
 
+    function inspectEmbeddedAttachments(root) {
+    const report={containers:0,items:0,valid:0,invalid:0,missingData:0,invalidDataUrl:0,bytes:0};
+    const seen=new WeakSet();
+    const walk=(value)=>{
+      if(!value||typeof value!=="object")return;
+      if(seen.has(value))return;seen.add(value);
+      if(Array.isArray(value)){for(const item of value)walk(item);return;}
+      if(Object.prototype.hasOwnProperty.call(value,"allegati")){
+        report.containers++;
+        if(!Array.isArray(value.allegati)){report.invalid++;return;}
+        for(const att of value.allegati){
+          report.items++;
+          if(!att||typeof att!=="object"||Array.isArray(att)){report.invalid++;continue;}
+          if(typeof att.data!=="string"||!att.data){report.missingData++;report.invalid++;continue;}
+          if(!/^data:[^;,]+(?:;[^,]*)?,[\\s\\S]+$/.test(att.data)){report.invalidDataUrl++;report.invalid++;continue;}
+          if(typeof att.name!=="string"||!att.name.trim()||typeof att.type!=="string"||!att.type.trim()){report.invalid++;continue;}
+          report.valid++;report.bytes+=att.data.length;
+        }
+      }
+      for(const [key,child] of Object.entries(value)){if(key!=="allegati")walk(child);}
+    };
+    walk(root);return report;
+  }
+
   async function exportBackupJSON() {
     const backupButton = document.querySelector('#adminBackupSection button[onclick="exportBackupJSON()"]');
     if (backupButton) { backupButton.disabled = true; backupButton.textContent = "Preparazione backup…"; }
@@ -5292,29 +5316,31 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       await saveQueue;
       if (dbHandle) await idbPut("main", appState);
       else localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      const localAttachments=inspectEmbeddedAttachments(appState);
+      if(localAttachments.invalid)throw new Error("Backup bloccato: "+localAttachments.invalid+" allegati locali hanno dati mancanti o non validi. Nessun backup completo è stato generato.");
       if (!navigator.onLine) throw new Error("Per il backup completo serve la connessione: nessun file è stato generato.");
       if(typeof window.gifuCloudCall!=="function")throw new Error("Collegamento Supabase non disponibile. Ricarica l'applicazione e riprova.");
       const remote=await window.gifuCloudCall({action:"backup_export"});
-      if(remote?.success!==true||!remote.backup?.tables||remote.backup.attachments_complete!==true)throw new Error(remote?.error||"Backup centrale non verificato.");
+      if(remote?.success!==true||!remote.backup?.tables||remote.backup.attachments_complete!==true||remote.backup.embedded_attachments?.verified!==true)throw new Error(remote?.error||"Verifica allegati centrali non completata.");
       const backup={
         format:"gifu-complete-backup-v1",
         created_at:new Date().toISOString(),
-        local:{database:"RegistroImpiantiDB",store:"appState",state:appState},
+        local:{database:"RegistroImpiantiDB",store:"appState",state:appState,attachment_manifest:localAttachments},
         server:remote.backup,
-        verification:{local_state_included:true,server_tables_included:Object.keys(remote.backup.tables),attachments_complete:remote.backup.attachments_complete,attachment_count:(remote.backup.attachments||[]).length}
+        verification:{local_state_included:true,local_attachments:localAttachments,server_tables_included:Object.keys(remote.backup.tables),attachments_complete:true,server_embedded_attachments:remote.backup.embedded_attachments,storage_attachment_count:(remote.backup.attachments||[]).length}
       };
       const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});
       const url=URL.createObjectURL(blob),a=document.createElement("a");
       a.href=url;a.download=`Backup_Completo_Impianti_A_Fune_${new Date().toISOString().slice(0,10)}.json`;
       a.style.display="none";document.body.appendChild(a);a.click();a.remove();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
-      showToast("Backup locale + centrale preparato · "+Object.keys(remote.backup.tables).length+" tabelle");
-      alert("Backup completo preparato. Comprende i dati locali e le tabelle centrali. Allegati inclusi: "+(remote.backup.attachments||[]).length+". Verifica che il file sia presente nei Download prima di procedere con qualsiasi reset.");
+      showToast("Backup verificato · allegati locali "+localAttachments.valid+" · centrali "+remote.backup.embedded_attachments.items);
+      alert("Backup completo preparato e verificato.\n\nAllegati locali: "+localAttachments.valid+"\nAllegati centrali incorporati: "+remote.backup.embedded_attachments.items+"\nFile Storage: "+(remote.backup.attachments||[]).length+"\nTabelle centrali: "+Object.keys(remote.backup.tables).length+"\n\nVerifica che il file sia presente nei Download. Non procedere a reset se il download non è riuscito.");
     } catch(error) {
       console.error("Backup completo non riuscito:",error);
-      alert("Backup NON completato. Nessun reset deve essere eseguito.\n\n"+String(error?.message||error));
+      alert("Backup NON completato. Nessun reset deve essere eseguito.\\n\\n"+String(error?.message||error));
     } finally {
-      if(backupButton){backupButton.disabled=false;backupButton.textContent="💾 Salva Backup";}
+      if(backupButton){backupButton.disabled=false;backupButton.textContent="💾 Crea backup completo";}
     }
   }
 
