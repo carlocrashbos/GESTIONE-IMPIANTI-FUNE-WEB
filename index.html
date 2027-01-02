@@ -7021,6 +7021,17 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       merged[pending.month_id]??={};merged[pending.month_id][String(pending.day)]??={};
       Object.assign(merged[pending.month_id][String(pending.day)],pending.patch||{});
      }
+     // Keep local attachment placeholders until their separate binary upload finishes.
+     // The server intentionally strips pending_upload entries from JSON archive records.
+     const previousBucket=getSeasonBucket(item.facility_ref,item.operational_year,item.season_type);
+     const previousDay=previousBucket?.[item.month_id]?.[String(item.day)]||{};
+     const pendingAttachments=(Array.isArray(previousDay.allegati)?previousDay.allegati:[]).filter(att=>att?.pending_upload===true&&att.local_id);
+     if(pendingAttachments.length){
+      merged[item.month_id]??={};merged[item.month_id][String(item.day)]??={};
+      const currentAttachments=Array.isArray(merged[item.month_id][String(item.day)].allegati)?merged[item.month_id][String(item.day)].allegati:[];
+      const currentIds=new Set(currentAttachments.map(att=>att?.local_id).filter(Boolean));
+      merged[item.month_id][String(item.day)].allegati=[...currentAttachments,...pendingAttachments.filter(att=>!currentIds.has(att.local_id))];
+     }
      setSeasonBucket(item.facility_ref,item.operational_year,item.season_type,merged);
      appState.pendingCloudPatches=remaining;
      const key=currentCloudKey(item.facility_ref,item.operational_year,item.season_type);
