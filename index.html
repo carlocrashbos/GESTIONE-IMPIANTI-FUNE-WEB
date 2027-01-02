@@ -5214,7 +5214,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       if(!attachmentsCommitted&&navigator.onLine&&uploadedObjects.length){
         for(const uploaded of uploadedObjects){
           try{
-            const removed=await window.gifuCloudCall({action:"attachment_delete",facility_ref:fac,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:day,object_path:uploaded.path,page:"daily",device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+            const removed=await window.gifuCloudCall({action:"attachment_delete",facility_ref:fac,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:day,object_path:uploaded.path,cleanup:true,page:"daily",device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
             if(!removed?.success)throw new Error("Conferma eliminazione non ricevuta.");
           }catch(cleanupError){cleanupWarnings.push(uploaded.path+": "+(cleanupError?.message||"errore"));}
         }
