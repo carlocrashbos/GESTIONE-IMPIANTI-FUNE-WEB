@@ -6794,28 +6794,40 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  const KEY="sb_publishable_LqnDjGk2iUot8OTxhoelRw_9RzUboAO";
  let client=null,loginBusy=false,logoutBusy=false;
  const $=id=>document.getElementById(id);
- function db(){if(!window.supabase?.createClient)throw new Error("Servizio di autenticazione non caricato: verifica la connessione.");if(!client)client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});return client;}
+ function db(){if(!window.supabase?.createClient)throw new Error("Servizio di autenticazione non caricato: verifica la connessione.");if(!client){client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});client.auth.onAuthStateChange((event,session)=>{if(session?.access_token){const token=session.access_token;queueMicrotask(()=>client?.realtime?.setAuth(token).catch(e=>console.warn("Aggiornamento autenticazione Realtime non riuscito:",e)));}else if(event==="SIGNED_OUT"){queueMicrotask(()=>cleanupArchiveRealtime());}});}return client;}
  const cloudVersions=new Map();let cloudTimer=null,cloudBusy=false,cloudAgain=false,cloudMessageTimer=null;
  let realtimeChannel=null,realtimeTopic="",realtimeRefreshTimer=null,cloudAgainPull=false;
- async function ensureArchiveRealtime(fac,year,season){
-  const topic="gifu-archive:"+encodeURIComponent(fac)+":"+season+":"+String(year);
-  if(realtimeChannel&&realtimeTopic===topic)return;
-  if(realtimeChannel){try{await db().removeChannel(realtimeChannel)}catch(_){}realtimeChannel=null;realtimeTopic="";}
-  const channel=db().channel(topic,{config:{private:true}});
-  channel.on("broadcast",{event:"archive_changed"},payload=>{
-   const incoming=Number(payload?.payload?.version)||0;
-   const key=currentCloudKey(fac,year,season);
-   if(incoming&&incoming<=(cloudVersions.get(key)||0))return;
-   clearTimeout(realtimeRefreshTimer);
-   realtimeRefreshTimer=setTimeout(()=>cloudSyncCurrent({pull:true,realtime:true}),180);
-  });
-  realtimeChannel=channel;realtimeTopic=topic;
-  channel.subscribe(status=>{
-   if(status==="SUBSCRIBED")console.info("Realtime archivio collegato:",topic);
-   else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")console.warn("Connessione Realtime archivio:",status,topic);
-  });
- }
- function cloudStatus(message,kind){
+ async function cleanupArchiveRealtime(){
+   clearTimeout(realtimeRefreshTimer);realtimeRefreshTimer=null;
+   if(realtimeChannel){const old=realtimeChannel;realtimeChannel=null;realtimeTopic="";try{await db().removeChannel(old);}catch(e){console.warn("Chiusura canale Realtime non riuscita:",e);}}
+  }
+  async function ensureArchiveRealtime(fac,year,season){
+   const c=db();
+   const {data:sessionResult,error:sessionError}=await c.auth.getSession();
+   if(sessionError)throw sessionError;
+   const accessToken=sessionResult?.session?.access_token;
+   if(!accessToken){await cleanupArchiveRealtime();return false;}
+   await c.realtime.setAuth(accessToken);
+   const topic="gifu-archive:"+encodeURIComponent(fac)+":"+season+":"+String(year);
+   if(realtimeChannel&&realtimeTopic===topic)return true;
+   await cleanupArchiveRealtime();
+   const channel=c.channel(topic,{config:{private:true}});
+   channel.on("broadcast",{event:"archive_changed"},payload=>{
+    const incoming=Number(payload?.payload?.version)||0;
+    const key=currentCloudKey(fac,year,season);
+    if(incoming&&incoming<=(cloudVersions.get(key)||0))return;
+    clearTimeout(realtimeRefreshTimer);
+    realtimeRefreshTimer=setTimeout(()=>cloudSyncCurrent({pull:true,realtime:true}),180);
+   });
+   realtimeChannel=channel;realtimeTopic=topic;
+   channel.subscribe(status=>{
+    if(status==="SUBSCRIBED")console.info("Realtime archivio collegato:",topic);
+    else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")console.warn("Connessione Realtime archivio:",status,topic);
+   });
+   return true;
+  }
+  window.gifuCleanupArchiveRealtime=cleanupArchiveRealtime;
+  function cloudStatus(message,kind){
   const n=$("gifuCloudSyncStatus");if(!n)return;
   n.replaceChildren();
   const label=document.createElement("span");label.textContent=message;
@@ -7174,6 +7186,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     }
   };
   window.addEventListener("gifu-admin-logout",function(){
+    cleanupArchiveRealtime();
     window.gifuOperatorPermissions=null;
     var landing=$("gifuStartScreen");
     if(landing){landing.classList.remove("gifu-start-hidden","gifu-subwindow-open");}
@@ -7450,6 +7463,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     const box=$("gifuLogoutChoice"); if(box)box.classList.add("admin-hidden");
     const btn=$("gifuLogoutBtn");
     if(keep){
+       if(typeof window.gifuCleanupArchiveRealtime==="function")await window.gifuCleanupArchiveRealtime();
       setExplicitLogout(false);
       window.gifuOperatorPermissions=null;
       const who=$("gifuLoggedUser");if(who){who.textContent="";who.style.display="none";}
