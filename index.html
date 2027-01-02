@@ -4181,8 +4181,31 @@ table.excel-sheet th.preview-tend-right {
       result=await window.gifuServerSaveDaily({...queued});
     }catch(error){
       const raw=String(error?.message||"");
-      if(/giornata.*chius|giorni.*chius|data.*chius|orario.*chius|modifica.*non.*consent|permess.*(scrivere|modificare|inserire)|not authorized|permission denied/i.test(raw)){
-        throw new Error("Utente non autorizzato a inserire dati nelle giornate chiuse.");
+      if(/giornata.*chius|giorni.*chius|data.*chius|orario.*chius|modifica.*non.*consent|permess.*(scrivere|modificare|inserire)|not authorized|permission denied|403|conflitto|conflict|versione.*diversa/i.test(raw)){
+        throw new Error(/conflitto|conflict|versione.*diversa/i.test(raw)?raw:"Utente non autorizzato a inserire dati nelle giornate chiuse.");
+      }
+      // If the connection drops after the request started, persist the exact same
+      // event_id locally. A retry is idempotent even if the server committed it
+      // but its response was lost.
+      const networkFailure=!navigator.onLine||/failed to fetch|networkerror|network error|fetch failed|load failed|timeout|timed out|connessione.*assente|rete.*non disponibile/i.test(raw);
+      if(networkFailure){
+        const bucket=window.gifuGetSeasonBucket?window.gifuGetSeasonBucket(fac,year,season):null;
+        if(!bucket)throw new Error("Connessione interrotta e archivio locale non disponibile: modifica non salvata.");
+        bucket[m.id]??={};bucket[m.id][day]??={};
+        const previousRecord=JSON.parse(JSON.stringify(bucket[m.id][day]));
+        Object.assign(bucket[m.id][day],queued.patch);
+        normalizeOperationalRecord(bucket[m.id][day]);
+        appState.pendingCloudPatches=Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches:[];
+        if(!appState.pendingCloudPatches.some(item=>item.id===eventId))appState.pendingCloudPatches.push(queued);
+        try{
+          if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
+        }catch(storageError){
+          bucket[m.id][day]=previousRecord;
+          appState.pendingCloudPatches=appState.pendingCloudPatches.filter(item=>item.id!==eventId);
+          throw new Error("Connessione interrotta e salvataggio locale non riuscito: "+(storageError?.message||"errore memoria"));
+        }
+        cloudStatus("Connessione interrotta: modifica conservata sul dispositivo · "+appState.pendingCloudPatches.length+" in attesa","warn");
+        return {success:true,offline:true,queued:true};
       }
       throw error;
     }
