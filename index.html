@@ -3569,6 +3569,7 @@ table.excel-sheet th.preview-tend-right {
   }
 
   function renderAppHeader() {
+    document.documentElement.dataset.season = appState.selectedSeason === "inverno" ? "inverno" : "estate";
     const sel = document.getElementById("facilitySelect");
     sel.innerHTML = "";
     const emptyOpt = document.createElement("option");
@@ -7331,29 +7332,29 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       setSeasonBucket(fac,year,season,remoteRecords);
       if(remote.facility_settings)window.gifuAppState.facilitySettings[fac]=remote.facility_settings;
       window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(remoteRecords),baseVersion:Number(remote.version)||0,conflict:false};
-      await idbPut("main",window.gifuAppState);renderDailyForm();renderDaysList();renderArchive();cloudStatus("Archivio centrale caricato · versione "+remote.version,"ok");
+      await window.gifuPersistStateNow();renderDailyForm();renderDaysList();renderArchive();cloudStatus("Archivio centrale caricato · versione "+remote.version,"ok");
      }else if(sameJson(local,remoteRecords)){
       window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(remoteRecords),baseVersion:Number(remote.version)||0,conflict:false};
-      await idbPut("main",window.gifuAppState);cloudStatus("Archivio sincronizzato · versione "+remote.version,"ok");
+      await window.gifuPersistStateNow();cloudStatus("Archivio sincronizzato · versione "+remote.version,"ok");
      }else if(base){
       const merged=cloudMerge3(base,local,remoteRecords);
       if(merged.conflicts.length){
        window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={...(meta||{}),conflict:true,remoteVersion:remote.version,conflictPaths:merged.conflicts.slice(0,40)};
-       await idbPut("main",window.gifuAppState);cloudStatus("Conflitto su "+merged.conflicts.length+" campo/i: nessun dato è stato sovrascritto.","warn");return;
+       await window.gifuPersistStateNow();cloudStatus("Conflitto su "+merged.conflicts.length+" campo/i: nessun dato è stato sovrascritto.","warn");return;
       }
       const saved=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:merged.value,facility_settings:window.gifuAppState.facilitySettings?.[fac]||remote.facility_settings||{},expected_version:Number(remote.version)||0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
       if(saved.conflict)throw new Error("L'archivio è cambiato ancora durante la riconciliazione. Riprova.");
       setSeasonBucket(fac,year,season,merged.value);cloudVersions.set(key,saved.version);
       window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(merged.value),baseVersion:saved.version,conflict:false};
-      await idbPut("main",window.gifuAppState);renderDailyForm();renderDaysList();renderArchive();cloudStatus("Modifiche locali e centrali unite · versione "+saved.version,"ok");
+      await window.gifuPersistStateNow();renderDailyForm();renderDaysList();renderArchive();cloudStatus("Modifiche locali e centrali unite · versione "+saved.version,"ok");
      }else{
       window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={conflict:true,remoteVersion:remote.version,needsManualReview:true};
-      await idbPut("main",window.gifuAppState);cloudStatus("Conflitto iniziale: dati locali e centrali differenti. Nessun dato è stato sovrascritto.","warn");return;
+      await window.gifuPersistStateNow();cloudStatus("Conflitto iniziale: dati locali e centrali differenti. Nessun dato è stato sovrascritto.","warn");return;
      }
     }else if(localHas){
      const saved=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:local,facility_settings:window.gifuAppState.facilitySettings?.[fac]||{},expected_version:0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
      if(saved.conflict)throw new Error("Archivio creato contemporaneamente da un altro dispositivo. Ricarica prima di continuare.");
-     cloudVersions.set(key,saved.version);window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(local),baseVersion:saved.version,conflict:false};await idbPut("main",window.gifuAppState);cloudStatus("Primo caricamento completato · versione "+saved.version,"ok");
+     cloudVersions.set(key,saved.version);window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(local),baseVersion:saved.version,conflict:false};await window.gifuPersistStateNow();cloudStatus("Primo caricamento completato · versione "+saved.version,"ok");
     }else{cloudVersions.set(key,0);cloudStatus("Nessun dato centrale per questo impianto e stagione.","warn");}
     return;
    }
@@ -7362,14 +7363,14 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
    const saved=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:local,facility_settings:window.gifuAppState.facilitySettings?.[fac]||{},expected_version:expected,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
    if(saved.conflict){
     const meta=window.gifuAppState.cloudSyncMeta?.[key],base=meta?.baseRecords;
-    if(!base||!saved.current_records){window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={...(meta||{}),conflict:true,remoteVersion:saved.current_version};await idbPut("main",window.gifuAppState);cloudStatus("Conflitto: dati locali conservati. Serve una revisione manuale.","warn");return;}
+    if(!base||!saved.current_records){window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={...(meta||{}),conflict:true,remoteVersion:saved.current_version};await window.gifuPersistStateNow();cloudStatus("Conflitto: dati locali conservati. Serve una revisione manuale.","warn");return;}
     const merged=cloudMerge3(base,local,saved.current_records);
-    if(merged.conflicts.length){window.gifuAppState.cloudSyncMeta[key]={...(meta||{}),conflict:true,remoteVersion:saved.current_version,conflictPaths:merged.conflicts.slice(0,40)};await idbPut("main",window.gifuAppState);cloudStatus("Conflitto su "+merged.conflicts.length+" campo/i: nessun dato è stato sovrascritto.","warn");return;}
+    if(merged.conflicts.length){window.gifuAppState.cloudSyncMeta[key]={...(meta||{}),conflict:true,remoteVersion:saved.current_version,conflictPaths:merged.conflicts.slice(0,40)};await window.gifuPersistStateNow();cloudStatus("Conflitto su "+merged.conflicts.length+" campo/i: nessun dato è stato sovrascritto.","warn");return;}
     const retry=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:merged.value,facility_settings:window.gifuAppState.facilitySettings?.[fac]||{},expected_version:Number(saved.current_version)||0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
     if(retry.conflict)throw new Error("Nuova modifica concorrente durante la sincronizzazione. Riprova.");
-    setSeasonBucket(fac,year,season,merged.value);cloudVersions.set(key,retry.version);window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(merged.value),baseVersion:retry.version,conflict:false};await idbPut("main",window.gifuAppState);renderDailyForm();renderDaysList();renderArchive();cloudStatus("Sincronizzazione riconciliata · versione "+retry.version,"ok");return;
+    setSeasonBucket(fac,year,season,merged.value);cloudVersions.set(key,retry.version);window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(merged.value),baseVersion:retry.version,conflict:false};await window.gifuPersistStateNow();renderDailyForm();renderDaysList();renderArchive();cloudStatus("Sincronizzazione riconciliata · versione "+retry.version,"ok");return;
    }
-   cloudVersions.set(key,saved.version);window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(local),baseVersion:saved.version,conflict:false};await idbPut("main",window.gifuAppState);cloudStatus("Sincronizzazione completata · versione "+saved.version,"ok");
+   cloudVersions.set(key,saved.version);window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(local),baseVersion:saved.version,conflict:false};await window.gifuPersistStateNow();cloudStatus("Sincronizzazione completata · versione "+saved.version,"ok");
   }catch(e){
    console.error("Sincronizzazione archivio non riuscita:",e);
    cloudStatus("Sincronizzazione non riuscita: "+(e?.message||"errore di comunicazione")+". I dati locali non sono stati cancellati.","error");
