@@ -6795,8 +6795,14 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     const verb = active ? "riattivare" : "disattivare";
     if (!confirm("Vuoi " + verb + " l'account di " + user.full_name + "?")) return;
     try {
-      await adminInvoke("set_active", { user_id: user.user_id, active });
-      status("Stato account aggiornato. Nota: la disattivazione blocca i nuovi login; la revoca immediata di sessioni già aperte deve ancora essere completata lato server.", active ? "ok" : "");
+      const result=await adminInvoke("set_active", { user_id: user.user_id, active });
+      if(active){
+        status("Account riattivato. Le eventuali revoche amministrative precedenti restano valide finché non vengono riassegnate esplicitamente.", "ok");
+      }else if(result?.session_revoked===true){
+        status("Account disattivato e sessioni globali revocate.", "ok");
+      }else{
+        status(result?.session_revocation_warning||"Account disattivato. La revoca globale delle sessioni non è stata confermata: le nuove operazioni devono comunque essere bloccate dal controllo server.", "error");
+      }
       await adminLoadUsers();
     } catch (e) { status(e.message || "Aggiornamento non riuscito.", "error"); }
   }
