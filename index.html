@@ -6933,7 +6933,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  function setSeasonBucket(fac,year,season,value){appState.records??={};appState.records[fac]??={};appState.records[fac][String(year)]??={};appState.records[fac][String(year)][season]=value&&typeof value==="object"?value:{};}
  window.gifuSetSeasonBucket=setSeasonBucket;
  function sameJson(a,b){try{return JSON.stringify(a??{})===JSON.stringify(b??{})}catch(_){return false}}
- async async function cloudCall(body){const c=db();const {data,error}=await c.functions.invoke("gifu-shared-archive",{body});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);if(data&&Array.isArray(data.signatures)){const map={};for(const item of data.signatures){const key=[body.facility_ref,body.season_type,Number(body.operational_year),item.month_id,String(item.day_id)].join("|");map[key]=item;}window.gifuDailySignatureMap=map;}return data;}
+ async function cloudCall(body){const c=db();const {data,error}=await c.functions.invoke("gifu-shared-archive",{body});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);if(data&&Array.isArray(data.signatures)){const map={};for(const item of data.signatures){const key=[body.facility_ref,body.season_type,Number(body.operational_year),item.month_id,String(item.day_id)].join("|");map[key]=item;}window.gifuDailySignatureMap=map;}return data;}
  window.gifuCloudCall=cloudCall;
  window.gifuGetSeasonBucket=getSeasonBucket;
  let gifuPendingFlushBusy=false;
