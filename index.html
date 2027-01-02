@@ -5605,15 +5605,15 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   }
 
   let resetInProgress = false;
-  // Stato reset esposto in sola lettura agli script separati di sincronizzazione.
-  window.gifuIsResetInProgress = () => resetInProgress;
+  // Stato reset condiviso tra gli script: booleano, senza dipendenza da funzioni globali.
+  window.gifuIsResetInProgress = false;
 
   async function resetAllAppData() {
     if(resetInProgress)return;
     if(!navigator.onLine){alert("Per eseguire il reset completo sincronizzato è necessaria la connessione Internet.");return;}
     if(!window.confirm("RESET COMPLETO: saranno cancellati i dati operativi di TUTTI gli impianti da questo dispositivo e da Supabase. Utenti, password e permessi amministrativi saranno conservati. Prima verrà scaricato un backup. Continuare?"))return;
     if(window.prompt("Per confermare il reset completo scrivi RESET")!=="RESET")return;
-    resetInProgress=true;clearTimeout(saveTimer);
+    resetInProgress=true;window.gifuIsResetInProgress=true;clearTimeout(saveTimer);
     try{
       await saveQueue.catch(()=>{});
       let waitForSync=0;
@@ -5632,7 +5632,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       const warning=result.storage_warning?"\nAttenzione: alcuni allegati potrebbero non essere stati eliminati da Storage: "+result.storage_warning:"";
       alert("Reset completo eseguito sul dispositivo e sul server. L'app è tornata alla configurazione iniziale. Il backup è stato scaricato."+warning);
     }catch(error){console.error("Reset completo non riuscito:",error);alert("Reset non completato: "+(error?.message||"errore non identificato")+". Verifica lo stato dell'archivio remoto.");}
-    finally{resetInProgress=false;}
+    finally{resetInProgress=false;window.gifuIsResetInProgress=false;}
   }
   async function resetSelectedFacilityData() {
     if(resetInProgress)return;
@@ -5642,7 +5642,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     const display=getFacilityDisplayTitle(facility);
     if(!window.confirm(`Vuoi cancellare TUTTE le registrazioni, le firme operative e gli allegati dell'impianto "${display}" da questo dispositivo e da Supabase? Gli altri impianti e gli account resteranno invariati.`))return;
     if(window.prompt("Per confermare scrivi SVUOTA")!=="SVUOTA")return;
-    resetInProgress=true;clearTimeout(saveTimer);
+    resetInProgress=true;window.gifuIsResetInProgress=true;clearTimeout(saveTimer);
     try{
       await saveQueue.catch(()=>{});
       let waitForSync=0;
@@ -5665,7 +5665,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       const warning=result.storage_warning?"\nAttenzione: alcuni allegati potrebbero non essere stati eliminati: "+result.storage_warning:"";
       alert(`L'impianto "${display}" è stato svuotato sul dispositivo e sul server. Gli altri impianti sono rimasti invariati.`+warning);
     }catch(error){console.error("Reset impianto non riuscito:",error);alert("Reset dell'impianto non completato: "+(error?.message||"errore non identificato")+". Verifica lo stato dell'archivio remoto.");}
-    finally{resetInProgress=false;}
+    finally{resetInProgress=false;window.gifuIsResetInProgress=false;}
   }
   window.resetAllAppData=resetAllAppData;
   window.resetSelectedFacilityData=resetSelectedFacilityData;
@@ -7059,7 +7059,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  window.gifuGetSeasonBucket=getSeasonBucket;
  let gifuPendingFlushBusy=false;
  async function gifuFlushPendingCloudPatches(){
-  if(window.gifuIsResetInProgress()||gifuPendingFlushBusy||!navigator.onLine)return;
+  if(window.gifuIsResetInProgress === true||gifuPendingFlushBusy||!navigator.onLine)return;
   try{await (window.gifuAppStateReady||Promise.resolve())}catch(_){}
   const queue=Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches:[];
   if(!queue.length)return;
@@ -7068,7 +7068,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   let completed=0;
   try{
    for(const item of [...queue]){
-    if(window.gifuIsResetInProgress()||!navigator.onLine)break;
+    if(window.gifuIsResetInProgress === true||!navigator.onLine)break;
     if(item.blocked_reason)continue;
     try{
      const saved=await window.gifuServerSaveDaily(item);
@@ -7130,7 +7130,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   }finally{gifuPendingFlushBusy=false;}
  }
  async function gifuFlushPendingAttachmentUploads(){
-  if(window.gifuIsResetInProgress()||!navigator.onLine||gifuPendingAttachmentBusy)return;
+  if(window.gifuIsResetInProgress === true||!navigator.onLine||gifuPendingAttachmentBusy)return;
   try{await (window.gifuAppStateReady||Promise.resolve())}catch(_){}
   const queue=Array.isArray(appState.pendingAttachmentUploads)?appState.pendingAttachmentUploads:[];
   if(!queue.length)return;
@@ -7138,7 +7138,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   gifuPendingAttachmentBusy=true;let completed=0;
   try{
    for(const item of [...queue]){
-    if(window.gifuIsResetInProgress()||!navigator.onLine)break;
+    if(window.gifuIsResetInProgress === true||!navigator.onLine)break;
     try{
      let objectPath=item.object_path||"",bucketName=item.storage_bucket||"gifu-daily-attachments";
      if(!objectPath){
