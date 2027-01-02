@@ -2673,10 +2673,6 @@ table.excel-sheet th.preview-tend-right {
         <div>
           <span class="section-label">Condizioni Meteo (selezione multipla)</span>
           <div class="weather-grid" id="dailyWeatherGrid"></div>
-          <div id="dailySignaturePanel" class="daily-signature-panel" style="margin-top:12px;padding:12px;border:1px solid #d5dce5;border-radius:12px;">
-            <div id="dailySignatureStatus" class="admin-help" role="status">Stato firma non ancora verificato.</div>
-            <div id="dailySignatureActions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"></div>
-          </div>
         </div>
 
         <div>
@@ -2770,12 +2766,9 @@ table.excel-sheet th.preview-tend-right {
         <div class="section-heading"><div><h2>Archivio storico stagione</h2><p>Tutti gli anni operativi registrati su questo dispositivo, separati per impianto.</p></div><button class="action-secondary" type="button" onclick="openExportModal()">💾 Backup completo</button></div>
         <div id="archiveYearsList" class="archive-years"></div><div class="combined-summary-note"><strong>Riepilogo complessivo estate + inverno</strong><p>Le somme combinate sono solo un riepilogo aggiuntivo: non modificano i registri, i totali o i confronti della stagione selezionata.</p><div id="combinedSeasonSummary" class="archive-years"></div></div>
 <div class="reset-app-panel" style="margin-top:24px;padding:16px;border:1px solid #fecaca;border-radius:14px;background:#fff7f7;">
-          <h3 style="margin:0 0 7px;color:#991b1b;font-size:1rem;">🗑️ Reset dati operativi</h3>
-          <p style="margin:0 0 12px;color:#7f1d1d;font-size:0.8125rem;line-height:1.45;">Le due operazioni cancellano i dati sia da questo dispositivo sia da Supabase. È richiesto l'accesso amministratore con MFA e viene scaricato prima un backup. Utenti, password e permessi amministrativi non vengono cancellati.</p>
-          <label for="resetFacilitySelect" style="display:block;margin:0 0 6px;font-size:.82rem;font-weight:700;color:#7f1d1d;">Svuota soltanto un impianto</label>
-          <select id="resetFacilitySelect" style="width:100%;min-height:44px;padding:9px 11px;border:1px solid #fca5a5;border-radius:9px;background:#fff;color:#7f1d1d;margin-bottom:9px;"><option value="">Seleziona l'impianto da svuotare</option></select>
-          <button type="button" onclick="resetSelectedFacilityData()" style="width:100%;padding:12px 14px;border:1px solid #b91c1c;border-radius:10px;background:#fff;color:#991b1b;font-size:.875rem;font-weight:800;cursor:pointer;margin-bottom:12px;">SVUOTA SOLO L'IMPIANTO SELEZIONATO</button>
-          <div style="border-top:1px solid #fecaca;padding-top:12px;"><strong style="display:block;margin-bottom:7px;color:#991b1b;">Reset completo di tutti gli impianti</strong><p style="margin:0 0 10px;color:#7f1d1d;font-size:.8rem;">Elimina tutti i dati operativi, gli impianti personalizzati e gli allegati da locale e server. Riporta l'app alla configurazione iniziale.</p><button type="button" onclick="resetAllAppData()" style="width:100%;padding:13px 16px;border:0;border-radius:11px;background:#b91c1c;color:#fff;font-size:.875rem;font-weight:800;cursor:pointer;">🗑️ RESET COMPLETO – APP VERGINE</button></div>
+          <h3 style="margin:0 0 7px;color:#991b1b;font-size:1rem;">🗑️ Ripristino totale dell'app</h3>
+          <p style="margin:0 0 12px;color:#7f1d1d;font-size:0.8125rem;line-height:1.45;">Cancella registrazioni, allegati, archivi storici e impianti personalizzati da questo dispositivo. L'app tornerà alla configurazione iniziale. L'operazione non si può annullare: esporta prima un backup se vuoi conservare i dati.</p>
+          <button type="button" onclick="resetAllAppData()" style="width:100%;padding:13px 16px;border:0;border-radius:11px;background:#b91c1c;color:#fff;font-size:0.875rem;font-weight:800;cursor:pointer;">🗑️ RESETTA TUTTO – APP VERGINE</button>
         </div>
       </div>
     </section>
@@ -3155,8 +3148,6 @@ table.excel-sheet th.preview-tend-right {
   <div id="printSheetContainer"></div>
 <script>
   const STORAGE_KEY = "registro_impianti_unificato_v2";
-  // Bridge esplicito per gli script classici separati (sync/admin) che usano lo stesso archivio.
-  window.STORAGE_KEY = STORAGE_KEY;
   const ALL_MONTHS = [
     {id:"MAGGIO",name:"MAGGIO",monthIndex:4,yearOffset:0,season:"estate"},
     {id:"GIUGNO",name:"GIUGNO",monthIndex:5,yearOffset:0,season:"estate"},
@@ -3213,12 +3204,10 @@ table.excel-sheet th.preview-tend-right {
     activeDay: 1,
     records: {},
     savedAgents: [],
-    savedNotes: [],
-    dailySignatures: {}
+    savedNotes: []
   };
   // Riferimento esplicito condiviso con i moduli amministrativi caricati in script separati.
   window.gifuAppState = appState;
-  Object.defineProperty(window, "appState", { configurable:true, get:function(){ return appState; }, set:function(value){ appState=value; window.gifuAppState=value; } });
 
   let toastTimer = null;
   function showToast(msg) {
@@ -3254,7 +3243,6 @@ table.excel-sheet th.preview-tend-right {
   const DB_NAME = "RegistroImpiantiDB";
   const DB_VERSION = 2;
   let dbHandle = null;
-  Object.defineProperty(window, "dbHandle", { configurable:true, get:function(){ return dbHandle; }, set:function(value){ dbHandle=value; } });
   let saveTimer = null;
   let saveQueue = Promise.resolve();
   let storageMode = "indexeddb";
@@ -3323,8 +3311,6 @@ table.excel-sheet th.preview-tend-right {
       } catch (fallbackError) { console.error("Impossibile leggere l'archivio:", fallbackError); }
     }
     appState.records = appState.records || {};
-    appState.dailySignatures = appState.dailySignatures && typeof appState.dailySignatures === "object" ? appState.dailySignatures : {};
-    window.gifuDailySignatureMap = appState.dailySignatures;
     appState.selectedSeason = appState.selectedSeason === "inverno" ? "inverno" : "estate";
     migrateLegacyRecords();
     setSeasonMonths();
@@ -3400,16 +3386,6 @@ table.excel-sheet th.preview-tend-right {
       }
     } catch (e) { console.error("Salvataggio finale non riuscito:", e); }
   }
-
-  // Persistenza condivisa per gli script successivi: dbHandle resta privato
-  // a questo modulo e non deve essere referenziato dall'esterno.
-  window.gifuPersistStateNow = async function () {
-    if (window.gifuAppStateReady) await window.gifuAppStateReady;
-    clearTimeout(saveTimer);
-    await saveQueue;
-    if (dbHandle) await idbPut("main", appState);
-    else localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-  };
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushStateNow(); });
   window.addEventListener("pagehide", flushStateNow);
 
@@ -3569,7 +3545,6 @@ table.excel-sheet th.preview-tend-right {
   }
 
   function renderAppHeader() {
-    document.documentElement.dataset.season = appState.selectedSeason === "inverno" ? "inverno" : "estate";
     const sel = document.getElementById("facilitySelect");
     sel.innerHTML = "";
     const emptyOpt = document.createElement("option");
@@ -3648,7 +3623,7 @@ table.excel-sheet th.preview-tend-right {
       const closingResult=await client.functions.invoke("gifu-shared-archive",{body:{action:"get_operational_settings",facility_ref:facilityRef,season_type:seasonType,operational_year:operationalYear}});
       if(!closingResult.error&&closingResult.data?.success===true){
         const value=String(closingResult.data.daily_closing_time||"18:00").slice(0,5);
-        if(/^([01]\d|2[0-3]):[0-5]\d$/.test(value))window.gifuDailyClosingTime=value;
+        if(/^([01]\\d|2[0-3]):[0-5]\\d$/.test(value))window.gifuDailyClosingTime=value;
       }
     }catch(error){console.warn("Orario di chiusura non disponibile; applicato il valore predefinito.",error);}
     return verifiedPermissions;
@@ -3668,17 +3643,15 @@ table.excel-sheet th.preview-tend-right {
   function localEditAllowed(field) {
     const p=window.gifuOperatorPermissions;
     if(!p) return false;
-    const signKey=[appState.selectedFacility,appState.selectedSeason,Number(appState.seasonYear),MONTHS[appState.activeMonthIdx]?.id,String(appState.activeDay)].join("|");
-    if(window.gifuDailySignatureMap?.[signKey]?.action==="signed")return false;
     if(p.role==="admin" || p.role==="co_admin") return true;
     if(p.write!==true || p["features.edit_current"]!==true) return false;
     if(selectedDayIsPast() && p["features.edit_history"]!==true) return false;
-    // I permessi delle singole funzioni restano indipendenti dalla pagina:
-    // l'accesso a Inserimento giornaliero non concede automaticamente note,
-    // allegati o modifiche a meteo/temperature.
-    if(field==="note" && p["features.notes"]!==true) return false;
-    if(field==="allegati" && p["features.attachments"]!==true) return false;
-    if((field==="meteo" || field==="temperatura") && p["features.weather_temperature"]!==true) return false;
+    // Inserimento giornaliero + scrittura + modifica registrazioni abilita
+    // la compilazione integrale della scheda, comprese note, foto e meteo.
+    const fullDailyEntry=p["pages.daily"]===true;
+    if(field==="note" && !fullDailyEntry && p["features.notes"]!==true) return false;
+    if(field==="allegati" && !fullDailyEntry && p["features.attachments"]!==true) return false;
+    if((field==="meteo" || field==="temperatura") && !fullDailyEntry && p["features.weather_temperature"]!==true) return false;
     return true;
   }
   function rejectLocalEdit(field) {
@@ -3789,68 +3762,8 @@ table.excel-sheet th.preview-tend-right {
       wGrid.appendChild(btn);
     }
 
-    renderDailySignaturePanel();
     updateSummaryStats();
   }
-
-  function renderDailySignaturePanel(){
-    const status=document.getElementById("dailySignatureStatus"),actions=document.getElementById("dailySignatureActions");
-    if(!status||!actions)return;
-    actions.textContent="";
-    if(!appState.selectedFacility||!appState.seasonYear){status.textContent="Seleziona impianto e giornata.";return;}
-    const p=window.gifuOperatorPermissions||{},admin=p.role==="admin"||p.role==="co_admin";
-    const canSign=admin||p["features.sign_day"]===true;
-    const key=[appState.selectedFacility,appState.selectedSeason,Number(appState.seasonYear),MONTHS[appState.activeMonthIdx].id,String(appState.activeDay)].join("|");
-    const signature=window.gifuDailySignatureMap?.[key]||null;
-    if(signature?.action==="signed"){
-      status.textContent="Giornata firmata da "+(signature.actor_full_name||signature.actor_username||"Capo Servizio")+" · "+new Date(signature.created_at).toLocaleString("it-IT");
-      if(admin){
-        const reopen=document.createElement("button");reopen.type="button";reopen.className="sheet-action-btn btn-alt";reopen.textContent="Riapri giornata";
-        reopen.onclick=()=>window.gifuReopenCurrentDay();actions.appendChild(reopen);
-      }
-      return;
-    }
-    if(signature?.action==="reopened")status.textContent="Giornata riaperta · ultima operazione registrata";
-    else status.textContent="Giornata non ancora firmata.";
-    if(canSign){
-      const sign=document.createElement("button");sign.type="button";sign.className="sheet-action-btn btn-main";sign.textContent="Firma giornata · Capo Servizio";
-      sign.onclick=()=>window.gifuSignCurrentDay();actions.appendChild(sign);
-    }
-  }
-  window.gifuSignCurrentDay=async function(){
-    const p=window.gifuOperatorPermissions||{},admin=p.role==="admin"||p.role==="co_admin";
-    if(!admin&&p["features.sign_day"]!==true){showToast("Non hai il permesso di firma.");return;}
-    const m=MONTHS[appState.activeMonthIdx],fac=appState.selectedFacility,year=Number(appState.seasonYear),day=String(appState.activeDay);
-    if(!fac||!m||!Number.isInteger(year))return;
-    const queuedPatches=(appState.pendingCloudPatches||[]).filter(item=>item.facility_ref===fac&&item.season_type===appState.selectedSeason&&Number(item.operational_year)===year&&item.month_id===m.id&&String(item.day)===day);
-    const queuedAttachments=(appState.pendingAttachmentUploads||[]).filter(item=>item.facility_ref===fac&&item.season_type===appState.selectedSeason&&Number(item.operational_year)===year&&item.month_id===m.id&&String(item.day_id)===day);
-    if(queuedPatches.length||queuedAttachments.length){
-      showToast("Firma non disponibile: questa giornata ha ancora "+(queuedPatches.length+queuedAttachments.length)+" modifica/e o allegato/i in attesa di sincronizzazione. Ricollega il dispositivo e attendi la conferma.");
-      return;
-    }
-    if(!navigator.onLine){showToast("Per firmare la giornata è necessaria la connessione al server.");return;}
-    if(!confirm("Confermi la firma della giornata? Dopo la firma, le modifiche saranno bloccate."))return;
-    try{
-      const result=await window.gifuCloudCall({action:"sign_day",facility_ref:fac,season_type:appState.selectedSeason,operational_year:year,month_id:m.id,day_id:String(appState.activeDay),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
-      if(result?.success!==true)throw new Error("Il server non ha confermato la firma.");
-      const check=await window.gifuCloudCall({action:"get",facility_ref:fac,season_type:appState.selectedSeason,operational_year:year,page:"daily"});
-      renderDailyForm();renderDaysList();showToast("Giornata firmata e bloccata.");
-    }catch(error){showToast(error.message||"Firma non riuscita.");}
-  };
-  window.gifuReopenCurrentDay=async function(){
-    const p=window.gifuOperatorPermissions||{};
-    if(p.role!=="admin"&&p.role!=="co_admin"){showToast("Riapertura riservata agli amministratori.");return;}
-    const reason=prompt("Motivo obbligatorio della riapertura (almeno 8 caratteri):");
-    if(reason===null)return;
-    if(reason.trim().length<8){showToast("Inserisci un motivo di almeno 8 caratteri.");return;}
-    const m=MONTHS[appState.activeMonthIdx],fac=appState.selectedFacility,year=Number(appState.seasonYear);
-    try{
-      const result=await window.gifuCloudCall({action:"reopen_day",facility_ref:fac,season_type:appState.selectedSeason,operational_year:year,month_id:m.id,day_id:String(appState.activeDay),reason:reason.trim(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
-      if(result?.success!==true)throw new Error("Il server non ha confermato la riapertura.");
-      await window.gifuCloudCall({action:"get",facility_ref:fac,season_type:appState.selectedSeason,operational_year:year,page:"daily"});
-      renderDailyForm();renderDaysList();showToast("Giornata riaperta. Operazione registrata.");
-    }catch(error){showToast(error.message||"Riapertura non riuscita.");}
-  };
 
   function updateSummaryStats() {
     const fac = appState.selectedFacility;
@@ -4238,79 +4151,23 @@ table.excel-sheet th.preview-tend-right {
     }
   }
   async function commitSelectedDayPatch(patch){
+    if(!navigator.onLine)throw new Error('Connessione al server assente: nessuna modifica è stata salvata.');
     const fac=appState.selectedFacility,year=Number(appState.seasonYear),season=appState.selectedSeason,m=MONTHS[appState.activeMonthIdx],day=String(appState.activeDay);
     if(!fac||!Number.isInteger(year)||!m)throw new Error('Impianto o giornata non selezionati.');
-    if(!patch||typeof patch!=="object"||Array.isArray(patch))throw new Error("Modifica non valida.");
-    const signatureKey=[fac,season,year,m.id,day].join("|");
-    if(window.gifuDailySignatureMap?.[signatureKey]?.action==="signed")throw new Error("Giornata firmata dal Capo Servizio: modifica bloccata. Chiedi all’amministratore di riaprire la giornata.");
-    const eventId=crypto.randomUUID();
-    const currentDay=getDayRecord(fac,year,m.id,Number(day));
-    const basePatch={};for(const field of Object.keys(patch))basePatch[field]=JSON.parse(JSON.stringify(currentDay[field]??null));
-    const queued={id:eventId,event_id:eventId,facility_ref:fac,season_type:season,operational_year:year,month_id:m.id,day,patch:JSON.parse(JSON.stringify(patch)),base_patch:basePatch,facility_settings:appState.facilitySettings?.[fac]||{},device_label:(navigator.userAgent||"Dispositivo").slice(0,160),created_at:new Date().toISOString()};
-    if(!navigator.onLine){
-      const bucket=window.gifuGetSeasonBucket?window.gifuGetSeasonBucket(fac,year,season):null;
-      if(!bucket)throw new Error("Archivio locale non disponibile: modifica non salvata.");
-      bucket[m.id]??={};bucket[m.id][day]??={};
-      const previousRecord=JSON.parse(JSON.stringify(bucket[m.id][day]));
-      Object.assign(bucket[m.id][day],queued.patch);
-      normalizeOperationalRecord(bucket[m.id][day]);
-      appState.pendingCloudPatches=Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches:[];
-      appState.pendingCloudPatches.push(queued);
-      try{
-        if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
-      }catch(error){
-        bucket[m.id][day]=previousRecord;
-        appState.pendingCloudPatches=appState.pendingCloudPatches.filter(item=>item.id!==eventId);
-        throw new Error("Salvataggio locale non riuscito: "+(error?.message||"spazio o archivio non disponibile"));
-      }
-      cloudStatus("Offline: modifica salvata sul dispositivo · "+appState.pendingCloudPatches.length+" in attesa di sincronizzazione","warn");
-      return {success:true,offline:true,queued:true};
-    }
     if(typeof window.gifuServerSaveDaily!=="function")throw new Error("Servizio di salvataggio centrale non disponibile.");
     let result;
     try{
-      result=await window.gifuServerSaveDaily({...queued});
+      result=await window.gifuServerSaveDaily({facility_ref:fac,season_type:season,operational_year:year,month_id:m.id,day,patch,facility_settings:appState.facilitySettings?.[fac]||{}});
     }catch(error){
       const raw=String(error?.message||"");
-      if(/giornata.*chius|giorni.*chius|data.*chius|orario.*chius|modifica.*non.*consent|permess.*(scrivere|modificare|inserire)|not authorized|permission denied|403|conflitto|conflict|versione.*diversa/i.test(raw)){
-        throw new Error(/conflitto|conflict|versione.*diversa/i.test(raw)?raw:"Utente non autorizzato a inserire dati nelle giornate chiuse.");
-      }
-      // If the connection drops after the request started, persist the exact same
-      // event_id locally. A retry is idempotent even if the server committed it
-      // but its response was lost.
-      const networkFailure=!navigator.onLine||/failed to fetch|networkerror|network error|fetch failed|load failed|timeout|timed out|connessione.*assente|rete.*non disponibile/i.test(raw);
-      if(networkFailure){
-        const bucket=window.gifuGetSeasonBucket?window.gifuGetSeasonBucket(fac,year,season):null;
-        if(!bucket)throw new Error("Connessione interrotta e archivio locale non disponibile: modifica non salvata.");
-        bucket[m.id]??={};bucket[m.id][day]??={};
-        const previousRecord=JSON.parse(JSON.stringify(bucket[m.id][day]));
-        Object.assign(bucket[m.id][day],queued.patch);
-        normalizeOperationalRecord(bucket[m.id][day]);
-        appState.pendingCloudPatches=Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches:[];
-        if(!appState.pendingCloudPatches.some(item=>item.id===eventId))appState.pendingCloudPatches.push(queued);
-        try{
-          if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
-        }catch(storageError){
-          bucket[m.id][day]=previousRecord;
-          appState.pendingCloudPatches=appState.pendingCloudPatches.filter(item=>item.id!==eventId);
-          throw new Error("Connessione interrotta e salvataggio locale non riuscito: "+(storageError?.message||"errore memoria"));
-        }
-        cloudStatus("Connessione interrotta: modifica conservata sul dispositivo · "+appState.pendingCloudPatches.length+" in attesa","warn");
-        return {success:true,offline:true,queued:true};
+      if(/giornata.*chius|giorni.*chius|data.*chius|orario.*chius|modifica.*non.*consent|permess.*(scrivere|modificare|inserire)|not authorized|permission denied/i.test(raw)){
+        throw new Error("Utente non autorizzato a inserire dati nelle giornate chiuse.");
       }
       throw error;
     }
+    // Local state is touched only after the server confirms the exact candidate.
     if(typeof window.gifuSetSeasonBucket!=="function")throw new Error("Aggiornamento archivio locale non disponibile.");
-    const localRecords=cloudClone(result.records||{});localRecords[m.id]??={};localRecords[m.id][day]??={};
-    const priorLocalRecord=getDayRecord(fac,year,m.id,Number(day));
-    const pendingLocalAttachments=(Array.isArray(priorLocalRecord.allegati)?priorLocalRecord.allegati:[]).filter(att=>att?.pending_upload===true&&att.local_id);
-    Object.assign(localRecords[m.id][day],patch);
-    if(pendingLocalAttachments.length){
-      const submitted=Array.isArray(patch.allegati)?patch.allegati:(Array.isArray(localRecords[m.id][day].allegati)?localRecords[m.id][day].allegati:[]);
-      const ids=new Set(submitted.map(att=>att?.local_id).filter(Boolean));
-      localRecords[m.id][day].allegati=[...submitted,...pendingLocalAttachments.filter(att=>!ids.has(att.local_id))];
-    }
-    window.gifuSetSeasonBucket(fac,year,season,localRecords);
+    window.gifuSetSeasonBucket(fac,year,season,result.records);
     if(result.facility_settings)appState.facilitySettings[fac]=result.facility_settings;
     const key=[fac,year,season].join("|");
     appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={baseRecords:JSON.parse(JSON.stringify(result.records)),baseVersion:Number(result.version)||0,conflict:false};
@@ -4330,10 +4187,6 @@ table.excel-sheet th.preview-tend-right {
       renderDailyForm();
     }
   }
-
-
-  // Bridge pubblici installati subito dopo la definizione della funzione UI.
-  window.gifuRenderDailyForm = function () { return renderDailyForm.apply(null, arguments); };
 
   function renderDaysList() {
     const container = document.getElementById("daysListContainer");
@@ -5089,7 +4942,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     container.innerHTML = list.map((att, idx) => {
       const kind = getAttachmentKind(att);
       const thumb = kind.key === "image"
-        ? (att.cachedData||att.data) ? `<img src="${att.cachedData||att.data}" alt="">` : `<span>${kind.icon}</span>`
+        ? `<img src="${att.data}" alt="">`
         : `<span>${kind.icon}</span>`;
       return `
         <div class="att-chip kind-${kind.key}" onclick="previewAttachment(${idx})" title="${kind.label}">
@@ -5110,7 +4963,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     grid.innerHTML = list.map((att, idx) => {
       const kind = getAttachmentKind(att);
       const thumbHTML = kind.key === "image"
-        ? (att.cachedData||att.data) ? `<img src="${att.cachedData||att.data}" alt="${escapeHtml(att.name)}">` : `<span>${kind.icon}</span>`
+        ? `<img src="${att.data}" alt="${escapeHtml(att.name)}">`
         : `<span>${kind.icon}</span>`;
       return `
         <div class="attachment-card kind-${kind.key}">
@@ -5170,78 +5023,40 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
 
   async function handleAttachmentsUpload(event) {
     if (!localEditAllowed("allegati")) { event.target.value=""; rejectLocalEdit("allegati"); return; }
-    const files=Array.from(event.target.files||[]);if(!files.length)return;
-    const m=MONTHS[appState.activeMonthIdx],sYear=Number(appState.seasonYear),fac=appState.selectedFacility,day=String(appState.activeDay);
-    const rec=getDayRecord(fac,sYear,m.id,appState.activeDay),additions=[];
-    const uploadedObjects=[];
-    let attachmentsCommitted=false;
-    try{
-      const client=window.gifuOperatorSupabaseClient;
-      if(!navigator.onLine){
-        const queued=[];
-        for(const file of files){
-          let blob=file,mime=file.type||"application/octet-stream";
-          if(mime.startsWith("image/")){const data=await compressImageToDataURL(file,1280,0.78);blob=await (await fetch(data)).blob();mime="image/jpeg";}
-          if(blob.size>8*1024*1024)throw new Error("Il file "+file.name+" supera il limite di 8 MB.");
-          const cachedData=await readFileAsDataURL(blob),localId=crypto.randomUUID();
-          queued.push({id:localId,facility_ref:fac,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:day,name:file.name||"Allegato",type:mime,size:blob.size,cachedData,created_at:new Date().toISOString()});
-          additions.push({local_id:localId,name:file.name||"Allegato",type:mime,cachedData,pending_upload:true,addedAt:new Date().toISOString()});
+    const files = Array.from(event.target.files || []);
+    if (!files.length) return;
+
+    const m = MONTHS[appState.activeMonthIdx];
+    const sYear = Number(appState.seasonYear);
+    const rec = getDayRecord(appState.selectedFacility, sYear, m.id, appState.activeDay);
+    const additions=[];
+
+    for (const file of files) {
+      try {
+        let dataUrl = "";
+        let mimeType = file.type || "application/octet-stream";
+        if (mimeType.startsWith("image/")) {
+          dataUrl = await compressImageToDataURL(file, 1280, 0.78);
+          mimeType = "image/jpeg";
+        } else {
+          if (file.size > 4 * 1024 * 1024) {
+            alert(`Il file "${file.name}" supera 4 MB. Usa un file più leggero per non esaurire la memoria dell'app.`);
+            continue;
+          }
+          dataUrl = await readFileAsDataURL(file);
         }
-        const updated=[...(rec.allegati||[]),...additions];
-        const bucket=window.gifuGetSeasonBucket?.(fac,sYear,appState.selectedSeason);
-        if(!bucket)throw new Error("Archivio locale non disponibile: allegati non salvati.");
-        bucket[m.id]??={};bucket[m.id][day]??={};
-        const previousAttachments=Array.isArray(bucket[m.id][day].allegati)?bucket[m.id][day].allegati.slice():[];
-        appState.pendingAttachmentUploads=Array.isArray(appState.pendingAttachmentUploads)?appState.pendingAttachmentUploads:[];
-        const previousQueueLength=appState.pendingAttachmentUploads.length;
-        bucket[m.id][day].allegati=updated;
-        appState.pendingAttachmentUploads.push(...queued);
-        try{
-          if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
-        }catch(storageError){
-          bucket[m.id][day].allegati=previousAttachments;
-          appState.pendingAttachmentUploads.splice(previousQueueLength);
-          throw new Error("Spazio locale insufficiente: allegati non salvati. Libera memoria e riprova.");
-        }
-        renderModalAttachments(bucket[m.id][day]);renderInlineAttachments(bucket[m.id][day]);
-        cloudStatus("Offline: "+queued.length+" allegato/i conservato/i sul dispositivo, in attesa di caricamento","warn");
-        showToast("Allegati salvati in locale · invio al server al ritorno della connessione");
-        return;
+
+        additions.push({name:file.name||`Allegato_${Date.now()}`,type:mimeType,data:dataUrl,addedAt:new Date().toISOString()});
+      } catch (err) {
+        console.error("Errore caricamento allegato:", err);
+        alert(`Impossibile allegare "${file.name}".`);
       }
-      if(!client)throw new Error("Sessione archivio non pronta. Rientra nell'app e riprova.");
-      for(const file of files){
-        let blob=file,mime=file.type||"application/octet-stream";
-        if(mime.startsWith("image/")){const data=await compressImageToDataURL(file,1280,0.78);const response=await fetch(data);blob=await response.blob();mime="image/jpeg";}
-        if(blob.size>8*1024*1024)throw new Error("Il file "+file.name+" supera il limite di 8 MB.");
-        const prepared=await window.gifuCloudCall({action:"attachment_create_upload",facility_ref:fac,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:day,file_name:file.name,file_size:blob.size,mime_type:mime,page:"daily"});
-        if(!prepared?.success||!prepared.path||!prepared.token)throw new Error("Preparazione caricamento non riuscita.");
-        const {error:uploadError}=await client.storage.from(prepared.bucket).uploadToSignedUrl(prepared.path,prepared.token,blob,{contentType:mime,upsert:false});
-        if(uploadError)throw new Error("Caricamento "+file.name+" non riuscito: "+uploadError.message);
-        uploadedObjects.push({path:prepared.path,bucket:prepared.bucket});
-        const confirmResult=await window.gifuCloudCall({action:"attachment_confirm_upload",facility_ref:fac,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:day,object_path:prepared.path,file_name:file.name,mime_type:mime,file_size:blob.size,page:"daily",device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
-        if(!confirmResult?.success)throw new Error("Conferma caricamento non riuscita per "+file.name+".");
-        const cachedData=await readFileAsDataURL(blob);
-        additions.push({name:file.name||"Allegato",type:mime,storage_bucket:prepared.bucket,object_path:prepared.path,cachedData,addedAt:new Date().toISOString()});
-      }
-      if(additions.length){
-        await commitSelectedDayPatch({allegati:[...(rec.allegati||[]),...additions]});
-        attachmentsCommitted=true;
-        const updated=getDayRecord(fac,sYear,m.id,appState.activeDay);renderModalAttachments(updated);renderInlineAttachments(updated);showToast("Allegato caricato e sincronizzato");
-      }
-    }catch(error){
-      const cleanupWarnings=[];
-      if(!attachmentsCommitted&&navigator.onLine&&uploadedObjects.length){
-        for(const uploaded of uploadedObjects){
-          try{
-            const removed=await window.gifuCloudCall({action:"attachment_delete",facility_ref:fac,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:day,object_path:uploaded.path,cleanup:true,page:"daily",device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
-            if(!removed?.success)throw new Error("Conferma eliminazione non ricevuta.");
-          }catch(cleanupError){cleanupWarnings.push(uploaded.path+": "+(cleanupError?.message||"errore"));}
-        }
-      }
-      const suffix=cleanupWarnings.length?" Alcuni file temporanei potrebbero essere rimasti nello Storage e richiedono verifica amministrativa.":"";
-      showToast((error?.message||"Allegato non salvato")+suffix);
     }
-    finally{event.target.value="";}
+
+    try {
+      if(additions.length){await commitSelectedDayPatch({allegati:[...(rec.allegati||[]),...additions]});const updated=getDayRecord(appState.selectedFacility,sYear,m.id,appState.activeDay);renderModalAttachments(updated);renderInlineAttachments(updated);showToast("Allegato salvato");}
+    } catch (e) { showToast(e.message||"Allegato non salvato"); }
+    event.target.value = "";
   }
 
   function removeAttachment(idx) {
@@ -5251,54 +5066,38 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     const sYear = Number(appState.seasonYear);
     const rec = getDayRecord(appState.selectedFacility, sYear, m.id, appState.activeDay);
     if(Array.isArray(rec.allegati)){
-      const target=rec.allegati[idx];if(target?.object_path&&!navigator.onLine){showToast("Per eliminare un allegato archiviato sul server serve la connessione.");return;}
       const next=rec.allegati.slice();next.splice(idx,1);
-      if(target?.pending_upload===true&&target.local_id){
-        const previousQueue=(appState.pendingAttachmentUploads||[]).slice();
-        appState.pendingAttachmentUploads=(appState.pendingAttachmentUploads||[]).filter(item=>item.id!==target.local_id);
-        try{
-          await commitSelectedDayPatch({allegati:next});
-          if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
-          const updated=getDayRecord(appState.selectedFacility,sYear,m.id,appState.activeDay);
-          renderModalAttachments(updated);renderInlineAttachments(updated);showToast("Allegato in attesa eliminato: non verrà caricato sul server.");
-        }catch(error){
-          appState.pendingAttachmentUploads=previousQueue;
-          try{if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));}catch(_){ }
-          showToast(error?.message||"Allegato non eliminato.");
-        }
-        return;
-      }
-      commitSelectedDayPatch({allegati:next}).then(async()=>{
-        if(target?.object_path){
-          try{const deleted=await window.gifuCloudCall({action:"attachment_delete",facility_ref:appState.selectedFacility,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:String(appState.activeDay),object_path:target.object_path,page:"daily",device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});if(!deleted?.success)throw new Error("File non eliminato dal server.");}
-          catch(error){showToast("Riferimento rimosso, ma file da verificare: "+(error.message||"errore Storage"));return;}
-        }
-        const updated=getDayRecord(appState.selectedFacility,sYear,m.id,appState.activeDay);renderModalAttachments(updated);renderInlineAttachments(updated);showToast("Allegato rimosso");
-      }).catch(err=>showToast(err.message||"Allegato non rimosso"));
+      commitSelectedDayPatch({allegati:next}).then(()=>{const updated=getDayRecord(appState.selectedFacility,sYear,m.id,appState.activeDay);renderModalAttachments(updated);renderInlineAttachments(updated);showToast("Allegato rimosso");}).catch(err=>showToast(err.message||"Allegato non rimosso"));
     }
   }
 
-  async function previewAttachment(idx) {
-    const m=MONTHS[appState.activeMonthIdx],sYear=Number(appState.seasonYear),fac=appState.selectedFacility,day=String(appState.activeDay);
-    const rec=getDayRecord(fac,sYear,m.id,appState.activeDay),att=rec.allegati?.[idx];if(!att)return;
-    const contentEl=document.getElementById("attachmentPreviewContent"),dlLink=document.getElementById("attachmentDownloadLink");
-    let source=att.cachedData||att.data||"";
-    try{
-      if(!source&&att.object_path){
-        if(!navigator.onLine)throw new Error("Allegato non presente nella cache offline di questo dispositivo.");
-        const signed=await window.gifuCloudCall({action:"attachment_signed_download",facility_ref:fac,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:day,object_path:att.object_path,page:"daily"});
-        if(!signed?.success||!signed.url)throw new Error("Download allegato non autorizzato.");
-        const response=await fetch(signed.url);if(!response.ok)throw new Error("Download allegato non riuscito.");
-        const blob=await response.blob();source=await readFileAsDataURL(blob);
-        att.cachedData=source;saveState();
-      }
-      if(!source)throw new Error("Contenuto allegato non disponibile.");
-      dlLink.href=source;dlLink.download=att.name||"allegato";
-      if(att.type?.startsWith("image/"))contentEl.innerHTML=`<img src="${source}" alt="${escapeHtml(att.name)}">`;
-      else if(att.type==="application/pdf")contentEl.innerHTML=`<iframe src="${source}" style="width:90vw;max-width:560px;height:72vh;border:none;"></iframe>`;
-      else contentEl.innerHTML=`<div style="padding:28px 24px;text-align:center;max-width:340px;"><div style="font-size:3rem;margin-bottom:10px;">📄</div><div style="font-weight:700;font-size:0.9375rem;margin-bottom:6px;word-break:break-word;">${escapeHtml(att.name)}</div><div style="font-size:0.8125rem;color:var(--text-muted);">Usa il pulsante "Scarica" qui sotto per aprire il file sul dispositivo.</div></div>`;
-      document.getElementById("attachmentPreviewModal").classList.add("open");
-    }catch(error){showToast(error?.message||"Impossibile aprire allegato");}
+  function previewAttachment(idx) {
+    const m = MONTHS[appState.activeMonthIdx];
+    const sYear = Number(appState.seasonYear);
+    const rec = getDayRecord(appState.selectedFacility, sYear, m.id, appState.activeDay);
+    const att = rec.allegati?.[idx];
+    if (!att) return;
+
+    const contentEl = document.getElementById("attachmentPreviewContent");
+    const dlLink = document.getElementById("attachmentDownloadLink");
+    dlLink.href = att.data;
+    dlLink.download = att.name || "allegato";
+
+    if (att.type && att.type.startsWith("image/")) {
+      contentEl.innerHTML = `<img src="${att.data}" alt="${escapeHtml(att.name)}">`;
+    } else if (att.type === "application/pdf") {
+      contentEl.innerHTML = `<iframe src="${att.data}" style="width:90vw; max-width:560px; height:72vh; border:none;"></iframe>`;
+    } else {
+      contentEl.innerHTML = `
+        <div style="padding:28px 24px; text-align:center; max-width:340px;">
+          <div style="font-size:3rem; margin-bottom:10px;">📄</div>
+          <div style="font-weight:700; font-size:0.9375rem; margin-bottom:6px; word-break:break-word;">${escapeHtml(att.name)}</div>
+          <div style="font-size:0.8125rem; color:var(--text-muted);">Usa il pulsante "Scarica" qui sotto per aprire il file sul dispositivo.</div>
+        </div>
+      `;
+    }
+
+    document.getElementById("attachmentPreviewModal").classList.add("open");
   }
 
   function closeAttachmentPreview() {
@@ -5510,11 +5309,6 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       try {
         const imported = JSON.parse(e.target.result);
         if (imported && imported.records && Array.isArray(imported.facilities)) {
-          const hasLocalRecords=appState.records&&typeof appState.records==="object"&&Object.keys(appState.records).length>0;
-          if(hasLocalRecords){
-            const proceed=confirm("Attenzione: il ripristino del backup sostituirà gli archivi locali attualmente presenti con quelli contenuti nel file JSON. Prima di continuare, assicurati di avere esportato un backup aggiornato. Vuoi procedere?");
-            if(!proceed)return;
-          }
           appState = { ...appState, ...imported };
           appState.facilities = [...new Set(imported.facilities.filter(Boolean))];
           appState.selectedFacility = appState.facilities.includes(imported.selectedFacility) ? imported.selectedFacility : (appState.facilities[0] || "");
@@ -5624,78 +5418,57 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   }
 
   let resetInProgress = false;
-  // Stato reset condiviso tra gli script: booleano, senza dipendenza da funzioni globali.
-  window.gifuIsResetInProgress = false;
 
   async function resetAllAppData() {
-    if(resetInProgress)return;
-    if(!navigator.onLine){alert("Per eseguire il reset completo sincronizzato è necessaria la connessione Internet.");return;}
-    if(!window.confirm("RESET COMPLETO: saranno cancellati i dati operativi di TUTTI gli impianti da questo dispositivo e da Supabase. Utenti, password e permessi amministrativi saranno conservati. Prima verrà scaricato un backup. Continuare?"))return;
-    if(window.prompt("Per confermare il reset completo scrivi RESET")!=="RESET")return;
-    resetInProgress=true;window.gifuIsResetInProgress=true;clearTimeout(saveTimer);
-    try{
-      await saveQueue.catch(()=>{});
-      let waitForSync=0;
-      while((gifuPendingFlushBusy||gifuPendingAttachmentBusy)&&waitForSync<150){await new Promise(resolve=>setTimeout(resolve,100));waitForSync++;}
-      if(gifuPendingFlushBusy||gifuPendingAttachmentBusy)throw new Error("Sincronizzazione ancora in corso: reset annullato senza cancellare i dati.");
-      const blob=new Blob([JSON.stringify(appState,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
-      link.href=url;link.download=`Backup_Pre_Reset_TOTALE_GIFU_${new Date().toISOString().slice(0,10)}.json`;link.style.display="none";document.body.appendChild(link);link.click();link.remove();
-      await new Promise(resolve=>setTimeout(resolve,900));URL.revokeObjectURL(url);
-      const result=await window.gifuCloudCall({action:"reset_operational_scope",facility_ref:null,reason:"Reset completo di tutti gli impianti confermato dall'amministratore",page:"archive"});
-      if(!result?.success||result.reset?.success!==true)throw new Error("Il server non ha confermato il reset completo.");
-      const blank={facilities:[],facilitySettings:{},selectedFacility:"",seasonYear:"",selectedSeason:"estate",activeMonthIdx:0,activeDay:1,records:{},savedAgents:[],savedNotes:[],dailySignatures:{},pendingCloudPatches:[],pendingAttachmentUploads:[],cloudSyncMeta:{},cloudResetMarkers:{}};
-      if(dbHandle)await idbPut("main",blank);else localStorage.setItem(STORAGE_KEY,JSON.stringify(blank));
-      appState=blank;window.gifuAppState=appState;window.gifuDailySignatureMap={};
-      const rows=document.getElementById("paperRowsBody");if(rows)rows.innerHTML="";
-      setSeasonMonths();renderAppHeader();renderMonthChips();renderDailyForm();renderDaysList();populateComparisonMonths();renderArchive();switchView("daily");closeFacilityModal();
-      const warning=result.storage_warning?"\nAttenzione: alcuni allegati potrebbero non essere stati eliminati da Storage: "+result.storage_warning:"";
-      alert("Reset completo eseguito sul dispositivo e sul server. L'app è tornata alla configurazione iniziale. Il backup è stato scaricato."+warning);
-    }catch(error){console.error("Reset completo non riuscito:",error);alert("Reset non completato: "+(error?.message||"errore non identificato")+". Verifica lo stato dell'archivio remoto.");}
-    finally{resetInProgress=false;window.gifuIsResetInProgress=false;}
+    if (resetInProgress) return;
+    if (!window.confirm("Vuoi davvero resettare completamente l'app? Prima verrà creato un backup completo da scaricare. Poi saranno cancellati tutti i dati, tutti gli impianti, l'anno e le impostazioni. Se scegli Sì non potrai annullare il reset.")) return;
+    resetInProgress = true; clearTimeout(saveTimer);
+    try {
+      await saveQueue.catch(() => {});
+      const backupBlob = new Blob([JSON.stringify(appState, null, 2)], { type: "application/json" });
+      const backupUrl = URL.createObjectURL(backupBlob);
+      const backupLink = document.createElement("a");
+      backupLink.href = backupUrl;
+      backupLink.download = `Backup_Pre_Reset_Registro_Impianti_${new Date().toISOString().slice(0,10)}.json`;
+      backupLink.style.display = "none"; document.body.appendChild(backupLink);
+      backupLink.click(); backupLink.remove();
+      await new Promise(resolve => setTimeout(resolve, 1200)); URL.revokeObjectURL(backupUrl);
+
+      const blankState = { facilities: [], selectedFacility: "", seasonYear: "", selectedSeason: "estate", activeMonthIdx: 0, activeDay: 1, records: {} };
+      if (dbHandle) {
+        await new Promise((resolve, reject) => {
+          let tx;
+          try { tx = dbHandle.transaction("appState", "readwrite"); tx.objectStore("appState").clear(); }
+          catch (e) { reject(e); return; }
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error || new Error("Cancellazione IndexedDB non riuscita"));
+          tx.onabort = () => reject(tx.error || new Error("Cancellazione IndexedDB annullata"));
+        });
+      }
+      for (let i=localStorage.length-1;i>=0;i--) {
+        const key=localStorage.key(i);
+        if (key && (key===STORAGE_KEY || key.startsWith("registro_impianti_"))) localStorage.removeItem(key);
+      }
+      appState = blankState;
+      if (dbHandle) { await idbPut("main", blankState); storageMode="indexeddb"; }
+      else { localStorage.setItem(STORAGE_KEY, JSON.stringify(blankState)); storageMode="localStorage"; }
+
+      const ocrRows=document.getElementById("paperRowsBody"); if(ocrRows) ocrRows.innerHTML="";
+      setSeasonMonths(); renderAppHeader(); renderMonthChips(); renderDailyForm(); renderDaysList();
+      populateComparisonMonths(); renderArchive(); switchView("daily"); closeFacilityModal();
+      showToast("App resettata: archivio completamente vuoto");
+      alert("Reset completato. L'app è vuota. Il backup è stato inviato al download del dispositivo.");
+    } catch (err) {
+      console.error("Errore durante il ripristino totale:", err);
+      alert("Reset non completato. I dati potrebbero essere ancora presenti. Verifica e riprova.");
+    } finally { resetInProgress=false; }
   }
-  async function resetSelectedFacilityData() {
-    if(resetInProgress)return;
-    const select=document.getElementById("resetFacilitySelect"),facility=String(select?.value||"");
-    if(!facility){alert("Seleziona prima l'impianto da svuotare.");return;}
-    if(!navigator.onLine){alert("Per svuotare un impianto anche sul server è necessaria la connessione Internet.");return;}
-    const display=getFacilityDisplayTitle(facility);
-    if(!window.confirm(`Vuoi cancellare TUTTE le registrazioni, le firme operative e gli allegati dell'impianto "${display}" da questo dispositivo e da Supabase? Gli altri impianti e gli account resteranno invariati.`))return;
-    if(window.prompt("Per confermare scrivi SVUOTA")!=="SVUOTA")return;
-    resetInProgress=true;window.gifuIsResetInProgress=true;clearTimeout(saveTimer);
-    try{
-      await saveQueue.catch(()=>{});
-      let waitForSync=0;
-      while((gifuPendingFlushBusy||gifuPendingAttachmentBusy)&&waitForSync<150){await new Promise(resolve=>setTimeout(resolve,100));waitForSync++;}
-      if(gifuPendingFlushBusy||gifuPendingAttachmentBusy)throw new Error("Sincronizzazione ancora in corso: reset annullato senza cancellare i dati.");
-      const blob=new Blob([JSON.stringify(appState,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
-      link.href=url;link.download=`Backup_Pre_Reset_${String(display).replace(/[^a-z0-9_-]+/gi,"_")}_${new Date().toISOString().slice(0,10)}.json`;link.style.display="none";document.body.appendChild(link);link.click();link.remove();
-      await new Promise(resolve=>setTimeout(resolve,700));URL.revokeObjectURL(url);
-      const result=await window.gifuCloudCall({action:"reset_operational_scope",facility_ref:facility,reason:"Reset dei dati dell'impianto "+display,page:"archive"});
-      if(!result?.success||result.reset?.success!==true)throw new Error("Il server non ha confermato il reset dell'impianto.");
-      if(appState.records)delete appState.records[facility];
-      appState.pendingCloudPatches=(appState.pendingCloudPatches||[]).filter(item=>item.facility_ref!==facility);
-      appState.pendingAttachmentUploads=(appState.pendingAttachmentUploads||[]).filter(item=>item.facility_ref!==facility);
-      appState.cloudResetMarkers=appState.cloudResetMarkers||{};appState.cloudResetMarkers[facility]=result.reset_marker||result.reset?.reset_marker||null;
-      appState.cloudSyncMeta=appState.cloudSyncMeta||{};for(const key of Object.keys(appState.cloudSyncMeta))if(key.startsWith(facility+"|"))delete appState.cloudSyncMeta[key];
-      const signatures={...(appState.dailySignatures||{})};for(const key of Object.keys(signatures))if(key.startsWith(facility+"|"))delete signatures[key];
-      appState.dailySignatures=signatures;window.gifuDailySignatureMap=signatures;
-      if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
-      renderArchive();renderDaysList();renderDailyForm();
-      const warning=result.storage_warning?"\nAttenzione: alcuni allegati potrebbero non essere stati eliminati: "+result.storage_warning:"";
-      alert(`L'impianto "${display}" è stato svuotato sul dispositivo e sul server. Gli altri impianti sono rimasti invariati.`+warning);
-    }catch(error){console.error("Reset impianto non riuscito:",error);alert("Reset dell'impianto non completato: "+(error?.message||"errore non identificato")+". Verifica lo stato dell'archivio remoto.");}
-    finally{resetInProgress=false;window.gifuIsResetInProgress=false;}
-  }
-  window.resetAllAppData=resetAllAppData;
-  window.resetSelectedFacilityData=resetSelectedFacilityData;
 
   function renderArchive() {
     const paperYear = document.getElementById("paperYear");
     if (paperYear && !paperYear.dataset.initialized) { paperYear.value = appState.seasonYear || new Date().getFullYear(); paperYear.dataset.initialized = "1"; }
     const target = document.getElementById("archiveYearsList");
     if (!target) return;
-    const resetSelect=document.getElementById("resetFacilitySelect");
-    if(resetSelect){const current=resetSelect.value;resetSelect.innerHTML='<option value="">Seleziona l\'impianto da svuotare</option>';(Array.isArray(appState.facilities)?appState.facilities:[]).forEach(fac=>{const option=document.createElement("option");option.value=fac;option.textContent=getFacilityDisplayTitle(fac);resetSelect.appendChild(option);});if(appState.facilities?.includes(current))resetSelect.value=current;}
     const years = getStoredYears();
     const seasonLabel = appState.selectedSeason === "estate" ? "Stagione estiva · Maggio–Ottobre" : "Stagione invernale · Novembre–Aprile";
     if (!years.length) {
@@ -5995,24 +5768,16 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
 
   document.getElementById("seasonTypeSelect").addEventListener("change", async (e) => {
     const nextSeason = e.target.value === "inverno" ? "inverno" : "estate";
-    const changed = nextSeason !== appState.selectedSeason;
-    // Riallinea sempre lo stato e l'interfaccia: il selettore può essere già
-    // sul valore scelto mentre intestazione/tema provengono da un render precedente.
+    if (nextSeason === appState.selectedSeason) return;
     appState.selectedSeason = nextSeason;
-    if (changed) { appState.activeMonthIdx = 0; appState.activeDay = 1; }
-    setSeasonMonths();
-    saveState();
-    renderAppHeader(); renderMonthChips(); renderDailyForm(); renderDaysList(); renderArchive(); populateComparisonMonths();
+    appState.activeMonthIdx = 0; appState.activeDay = 1;
+    setSeasonMonths(); saveState(); renderAppHeader(); renderMonthChips();
+    renderDailyForm(); renderDaysList(); renderArchive(); populateComparisonMonths();
     if (document.getElementById("viewCompare").style.display !== "none") renderComparison();
-    if (changed) showToast(nextSeason === "estate" ? "Stagione estiva selezionata" : "Stagione invernale selezionata");
-    // Il cambio grafico non deve dipendere dal completamento della richiesta cloud.
+    showToast(appState.selectedSeason === "estate" ? "Stagione estiva selezionata" : "Stagione invernale selezionata");
+    // Ogni stagione usa un archivio cloud separato: sincronizza quello appena selezionato.
     if (navigator.onLine && typeof window.gifuSyncNow === "function") {
-      try {
-        await window.gifuSyncNow({pull:true});
-      } catch (error) {
-        console.error("Sincronizzazione stagione non riuscita:", error);
-        cloudStatus("Stagione selezionata sul dispositivo. Sincronizzazione non riuscita: " + (error?.message || "errore di comunicazione"), "error");
-      }
+      await window.gifuSyncNow({pull:true});
       renderAppHeader(); renderMonthChips(); renderDailyForm(); renderDaysList(); renderArchive();
     }
   });
@@ -6260,7 +6025,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     for(const r of valid){const d=new Date(`${r.date}T12:00:00`),actualYear=d.getFullYear(),monthIndex=d.getMonth(),day=d.getDate();const m=ALL_MONTHS.find(x=>x.monthIndex===monthIndex&&x.yearOffset===(x.season==="inverno"&&monthIndex<=3?1:0));if(!m)continue;const sy=actualYear-m.yearOffset;
       appState.records[fac]??={};appState.records[fac][sy]??={};appState.records[fac][sy][m.season]??={};appState.records[fac][sy][m.season][m.id]??={};const bucket=appState.records[fac][sy][m.season][m.id];const existing=bucket[day];const hasData=existing&&(["primi","passaggi","pistone","slitta","temperatura","agente","note"].some(k=>String(existing[k]??"").trim()!=="") || (Array.isArray(existing.meteo)&&existing.meteo.length>0));if(hasData&&mode==="skip"){skipped++;continue;}
       const rec=(mode==="overwrite"||!existing)?{temperatura:"",meteo:[],note:"",allegati:[],agente:""}:existing;
-      rec.pistone=parseOperationalCount(r.cylinder,"Pistone/cilindro");rec.slitta=parseOperationalCount(r.slitta,"Slitta");rec.primi=parseOperationalCount(r.primi,"Primi ingressi");rec.passaggi=parseOperationalCount(r.passaggi,"Passaggi");if(r.temperatura!==undefined && r.temperatura!=="")rec.temperatura=r.temperatura;if(Array.isArray(r.meteo)&&r.meteo.length)rec.meteo=[...new Set(r.meteo)];if(r.agente)rec.agente=r.agente;if(r.note)rec.note=r.note;rec.meteo=Array.isArray(rec.meteo)?rec.meteo:[];rec.allegati=Array.isArray(rec.allegati)?rec.allegati:[];bucket[day]=rec;imported++;
+      rec.pistone=r.cylinder;rec.slitta=r.slitta;rec.primi=r.primi;rec.passaggi=r.passaggi;if(r.temperatura!==undefined && r.temperatura!=="")rec.temperatura=r.temperatura;if(Array.isArray(r.meteo)&&r.meteo.length)rec.meteo=[...new Set(r.meteo)];if(r.agente)rec.agente=r.agente;if(r.note)rec.note=r.note;rec.meteo=Array.isArray(rec.meteo)?rec.meteo:[];rec.allegati=Array.isArray(rec.allegati)?rec.allegati:[];bucket[day]=rec;imported++;
     }
     saveState();flushStateNow();closeAcquisitionModal();
     const first=valid[0],fd=new Date(`${first.date}T12:00:00`),firstMonth=ALL_MONTHS.find(x=>x.monthIndex===fd.getMonth()&&x.yearOffset===(x.season==="inverno"&&fd.getMonth()<=3?1:0));
@@ -6270,16 +6035,6 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
 
   // Avvio: prima carica l'archivio persistente, poi disegna l'interfaccia.
   window.gifuAppStateReady = loadState();
-
-  // API esplicite per i moduli successivi: le funzioni dichiarate qui
-  // non sono visibili lessicalmente agli script cloud/admin.
-  window.gifuRenderDailyForm = renderDailyForm;
-  window.gifuRenderDaysList = renderDaysList;
-  window.gifuRenderArchive = renderArchive;
-  window.gifuRenderMonthChips = renderMonthChips;
-  window.gifuRenderAppHeader = renderAppHeader;
-  window.gifuPopulateComparisonMonths = populateComparisonMonths;
-  window.gifuSetSeasonMonths = setSeasonMonths;
 </script>
 
 
@@ -6569,11 +6324,10 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       adminChallengeId = null;
       const aal = await getAalState();
       if (aal.currentLevel !== "aal2") throw new Error("La verifica non ha raggiunto il livello AAL2.");
-      const accessEvent=await c.functions.invoke("gifu-user-login", { body: { action: "admin_event", event_type: "login", device_label: (navigator.userAgent || "Dispositivo amministratore").slice(0,160) } });
-      if(accessEvent.error||accessEvent.data?.success!==true)throw new Error(accessEvent.data?.error||accessEvent.error?.message||"Storico accessi non ha confermato il login. Accesso amministratore non completato.");
       showSection("adminWorkspace");
-      el("adminIdentity").textContent = "Amministratore autenticato · MFA verificata.";
-      status("Accesso amministratore autorizzato e registrato nello storico.", "ok");
+      el("adminIdentity").textContent = "Amministratore principale autenticato · MFA verificata.";
+      status("Accesso amministratore autorizzato.", "ok");
+      try { await c.functions.invoke("gifu-user-login", { body: { action: "admin_event", event_type: "login", device_label: (navigator.userAgent || "Dispositivo amministratore").slice(0,160) } }); } catch (_) {}
       await adminLoadUsers();
     } catch (e) { status(e.message || "Verifica MFA non riuscita.", "error"); }
     finally { adminBusy = false; el("adminMfaBtn").disabled = false; }
@@ -6608,8 +6362,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   const ADMIN_FEATURE_PERMISSIONS = [
     ["edit_current","Modificare le registrazioni"],["edit_history","Modificare registrazioni precedenti"],
     ["notes","Leggere e modificare note e manutenzioni"],["attachments","Consultare e gestire allegati"],
-    ["weather_temperature","Modificare meteo e temperature"],
-    ["sign_day","Firmare la giornata come Capo Servizio"],["import_records","Importare registrazioni"],
+    ["weather_temperature","Modificare meteo e temperature"],["import_records","Importare registrazioni"],
     ["manage_facilities","Gestire impianti e configurazioni"]
   ];
   function adminPermissionCheckbox(id,label,checked){
@@ -6751,12 +6504,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     // L'apertura di una sezione senza modifiche non produce una descrizione.
     const before=ev.before_data;
     const after=ev.after_data;
-    // Null indica un valore assente: va trattato come oggetto vuoto,
-    // così inserimenti ed eliminazioni restano visibili nel registro.
-    if((before===undefined||before===null)&&(after===undefined||after===null)){
-      const type=String(ev.event_type||"").replace(/[_-]+/g," ").trim();
-      return type?("Evento: "+type):"Evento registrato";
-    }
+    if(before===undefined||before===null||after===undefined||after===null)return "";
     const labels={
       primi_ingressi:"primi ingressi",primiIngressi:"primi ingressi",first_entries:"primi ingressi",
       passaggi:"passaggi impianto",passaggi_impianto:"passaggi impianto",passaggiImpianto:"passaggi impianto",
@@ -6775,8 +6523,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       try{return JSON.stringify(a)===JSON.stringify(b);}catch(_e){return a===b;}
     };
     const entries=[];
-    const bObj=before===undefined||before===null?{}:(typeof before==="object"&&!Array.isArray(before)?before:{value:before});
-    const aObj=after===undefined||after===null?{}:(typeof after==="object"&&!Array.isArray(after)?after:{value:after});
+    const bObj=typeof before==="object"&&!Array.isArray(before)?before:{value:before};
+    const aObj=typeof after==="object"&&!Array.isArray(after)?after:{value:after};
     const keys=[...new Set([...Object.keys(bObj),...Object.keys(aObj)])];
     keys.forEach(k=>{
       const oldV=clean(bObj[k]),newV=clean(aObj[k]);
@@ -6994,14 +6742,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     const verb = active ? "riattivare" : "disattivare";
     if (!confirm("Vuoi " + verb + " l'account di " + user.full_name + "?")) return;
     try {
-      const result=await adminInvoke("set_active", { user_id: user.user_id, active });
-      if(active){
-        status("Account riattivato. Le eventuali revoche amministrative precedenti restano valide finché non vengono riassegnate esplicitamente.", "ok");
-      }else if(result?.session_revoked===true){
-        status("Account disattivato e sessioni globali revocate.", "ok");
-      }else{
-        status(result?.session_revocation_warning||"Account disattivato. La revoca globale delle sessioni non è stata confermata: le nuove operazioni devono comunque essere bloccate dal controllo server.", "error");
-      }
+      await adminInvoke("set_active", { user_id: user.user_id, active });
+      status("Stato account aggiornato. Nota: la disattivazione blocca i nuovi login; la revoca immediata di sessioni già aperte deve ancora essere completata lato server.", active ? "ok" : "");
       await adminLoadUsers();
     } catch (e) { status(e.message || "Aggiornamento non riuscito.", "error"); }
   }
@@ -7031,19 +6773,16 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       window.dispatchEvent(new CustomEvent("gifu-admin-logout"));
       return;
     }
-    let logoutAuditWarning="";
     try {
-      const event=await getClient().functions.invoke("gifu-user-login", { body: { action: "admin_event", event_type: "logout", device_label: (navigator.userAgent || "Dispositivo amministratore").slice(0,160) } });
-      if(event.error||event.data?.success!==true)logoutAuditWarning=event.data?.error||event.error?.message||"Storico accessi non ha confermato il logout.";
-    } catch (error) { logoutAuditWarning=error?.message||"Storico accessi non raggiungibile."; }
-    try { await getClient().auth.signOut({scope:"local"}); } catch (error) { logoutAuditWarning=logoutAuditWarning||error?.message||"Chiusura sessione locale non confermata."; }
+      await getClient().functions.invoke("gifu-user-login", { body: { action: "admin_event", event_type: "logout", device_label: (navigator.userAgent || "Dispositivo amministratore").slice(0,160) } });
+    } catch (_) {}
+    try { await getClient().auth.signOut({scope:"local"}); } catch (_) {}
     const landing=el("gifuStartScreen"); if(landing) landing.classList.remove("gifu-start-hidden","gifu-subwindow-open");
     const who=el("gifuLoggedUser"); if(who){who.textContent="";who.style.display="none";}
     const logout=el("gifuLogoutBtn"); if(logout){logout.dataset.role="";logout.style.display="none";}
     window.gifuOperatorPermissions=null;
     el("adminPassword").value="";
     window.dispatchEvent(new CustomEvent("gifu-admin-logout"));
-    if(logoutAuditWarning)alert("Sei uscito dall'area amministratore, ma lo storico accessi potrebbe non aver registrato il logout: "+logoutAuditWarning);
   };
 })();
 </script>
@@ -7055,7 +6794,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  const KEY="sb_publishable_LqnDjGk2iUot8OTxhoelRw_9RzUboAO";
  let client=null,loginBusy=false,logoutBusy=false;
  const $=id=>document.getElementById(id);
- function db(){if(!window.supabase?.createClient)throw new Error("Servizio di autenticazione non caricato: verifica la connessione.");if(!client)client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});window.gifuOperatorSupabaseClient=client;return client;}
+ function db(){if(!window.supabase?.createClient)throw new Error("Servizio di autenticazione non caricato: verifica la connessione.");if(!client)client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});return client;}
  const cloudVersions=new Map();let cloudTimer=null,cloudBusy=false,cloudAgain=false,cloudMessageTimer=null;
  function cloudStatus(message,kind){
   const n=$("gifuCloudSyncStatus");if(!n)return;
@@ -7070,192 +6809,13 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   clearTimeout(cloudMessageTimer);if(kind==="ok")cloudMessageTimer=setTimeout(()=>{n.style.display="none"},3500);
 }
  function currentCloudKey(fac,year,season){return [fac,year,season].join("|");}
- function getSeasonBucket(fac,year,season){return window.gifuAppState.records?.[fac]?.[String(year)]?.[season]||{};}
+ function getSeasonBucket(fac,year,season){return appState.records?.[fac]?.[String(year)]?.[season]||{};}
  function hasSeasonData(value){return !!value&&typeof value==="object"&&Object.keys(value).length>0;}
- function setSeasonBucket(fac,year,season,value){
-  window.gifuAppState.records??={};window.gifuAppState.records[fac]??={};window.gifuAppState.records[fac][String(year)]??={};
-  const previous=getSeasonBucket(fac,year,season)||{},next=value&&typeof value==="object"?value:{};
-  const cache=new Map();
-  for(const days of Object.values(previous)){if(!days||typeof days!=="object")continue;for(const rec of Object.values(days)){for(const att of (Array.isArray(rec?.allegati)?rec.allegati:[])){if(att?.object_path&&att.cachedData)cache.set(att.object_path,att.cachedData);}}}
-  for(const days of Object.values(next)){if(!days||typeof days!=="object")continue;for(const rec of Object.values(days)){for(const att of (Array.isArray(rec?.allegati)?rec.allegati:[])){if(att?.object_path&&!att.cachedData&&cache.has(att.object_path))att.cachedData=cache.get(att.object_path);}}}
-  window.gifuAppState.records[fac][String(year)][season]=next;
-}
+ function setSeasonBucket(fac,year,season,value){appState.records??={};appState.records[fac]??={};appState.records[fac][String(year)]??={};appState.records[fac][String(year)][season]=value&&typeof value==="object"?value:{};}
  window.gifuSetSeasonBucket=setSeasonBucket;
  function sameJson(a,b){try{return JSON.stringify(a??{})===JSON.stringify(b??{})}catch(_){return false}}
- function samePatchValue(field,a,b){
-  if(field!=="allegati")return sameJson(a,b);
-  const clean=value=>(Array.isArray(value)?value:[]).map(item=>{
-   if(!item||typeof item!=="object"||Array.isArray(item))return item;
-   const copy={...item};delete copy.cachedData;delete copy.data;delete copy.local_id;delete copy.pending_upload;
-   return copy;
-  });
-  return sameJson(clean(a),clean(b));
- }
- // Fallback di persistenza disponibile anche al runtime cloud.
- // Usa il getter globale dbHandle esposto dal modulo archivio principale.
- if(typeof window.gifuPersistStateNow!=="function"){
-  window.gifuPersistStateNow=async function(){
-   if(window.gifuAppStateReady) await window.gifuAppStateReady;
-   const state=window.gifuAppState;
-   if(!state||typeof state!=="object")throw new Error("Stato locale non ancora disponibile");
-   const dbHandle=window.dbHandle;
-   if(dbHandle&&typeof dbHandle.transaction==="function"){
-    await new Promise((resolve,reject)=>{
-     let tx;
-     try{tx=dbHandle.transaction("appState","readwrite");tx.objectStore("appState").put(state,"main");}
-     catch(error){reject(error);return;}
-     tx.oncomplete=()=>resolve();
-     tx.onerror=()=>reject(tx.error||new Error("Salvataggio IndexedDB non riuscito"));
-     tx.onabort=()=>reject(tx.error||new Error("Salvataggio IndexedDB annullato"));
-    });
-   }else{
-    localStorage.setItem("registro_impianti_unificato_v2",JSON.stringify(state));
-   }
-  };
- }
- async function cloudCall(body){const c=db();let payload=body;if(body?.action==="save"&&body.records){const records=cloudClone(body.records);for(const days of Object.values(records)){if(!days||typeof days!=="object")continue;for(const record of Object.values(days)){for(const attachment of (Array.isArray(record?.allegati)?record.allegati:[])){if(attachment?.object_path){delete attachment.cachedData;delete attachment.data;}}}}const markerMap=window.gifuAppState.cloudResetMarkers||{};payload={...body,records,reset_marker:markerMap[body.facility_ref]??null};}const {data,error}=await c.functions.invoke("gifu-shared-archive",{body:payload});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);if(body?.action==="get"&&Object.prototype.hasOwnProperty.call(data||{},"reset_marker")){const facility=String(body.facility_ref||""),season=String(body.season_type||""),year=Number(body.operational_year),marker=data.reset_marker||null;window.gifuAppState.cloudResetMarkers=window.gifuAppState.cloudResetMarkers||{};const previous=window.gifuAppState.cloudResetMarkers[facility];const changed=previous!==marker&&(previous!==undefined||marker!==null);if(changed){if(window.gifuAppState.records)delete window.gifuAppState.records[facility];window.gifuAppState.pendingCloudPatches=(window.gifuAppState.pendingCloudPatches||[]).filter(item=>item.facility_ref!==facility);window.gifuAppState.pendingAttachmentUploads=(window.gifuAppState.pendingAttachmentUploads||[]).filter(item=>item.facility_ref!==facility);if(window.gifuAppState.cloudSyncMeta)for(const key of Object.keys(window.gifuAppState.cloudSyncMeta))if(key.startsWith(facility+"|"))delete window.gifuAppState.cloudSyncMeta[key];const signatures={...(window.gifuAppState.dailySignatures||{})};for(const signatureKey of Object.keys(signatures))if(signatureKey.startsWith(facility+"|"))delete signatures[signatureKey];window.gifuAppState.dailySignatures=signatures;window.gifuDailySignatureMap=signatures;for(const key of [...cloudVersions.keys()])if(key.startsWith(facility+"|"))cloudVersions.delete(key);cloudStatus("Reset remoto rilevato: copie locali e code precedenti dell'impianto eliminate prima della sincronizzazione.","warn");}window.gifuAppState.cloudResetMarkers[facility]=marker;try{if(typeof window.gifuPersistStateNow==="function")await window.gifuPersistStateNow();else throw new Error("Servizio di salvataggio locale non disponibile");}catch(storageError){throw new Error("Impossibile aggiornare la protezione del reset remoto: "+(storageError?.message||"errore memoria"));}if(changed)throw new Error("Reset remoto rilevato: copia locale precedente e operazioni pendenti eliminate. Esegui una nuova sincronizzazione per caricare lo stato aggiornato.");}if(data&&Array.isArray(data.signatures)){const map={...(window.gifuAppState.dailySignatures||{})};for(const item of data.signatures){const key=[body.facility_ref,body.season_type,Number(body.operational_year),item.month_id,String(item.day_id)].join("|");map[key]=item;}window.gifuAppState.dailySignatures=map;window.gifuDailySignatureMap=map;try{if(typeof window.gifuPersistStateNow==="function")await window.gifuPersistStateNow();else throw new Error("Servizio di salvataggio locale non disponibile");}catch(e){console.warn("Impossibile salvare localmente lo stato delle firme:",e);}}return data;}
+ async function cloudCall(body){const c=db();const {data,error}=await c.functions.invoke("gifu-shared-archive",{body});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);return data;}
  window.gifuCloudCall=cloudCall;
- window.gifuGetSeasonBucket=getSeasonBucket;
- let gifuPendingFlushBusy=false;
- async function gifuFlushPendingCloudPatches(){
-  if(window.gifuIsResetInProgress === true||gifuPendingFlushBusy||!navigator.onLine)return;
-  try{await (window.gifuAppStateReady||Promise.resolve())}catch(_){}
-  const queue=Array.isArray(window.gifuAppState.pendingCloudPatches)?window.gifuAppState.pendingCloudPatches:[];
-  if(!queue.length)return;
-  try{const session=await db().auth.getSession();if(!session.data?.session)return;}catch(_){return;}
-  gifuPendingFlushBusy=true;
-  let completed=0;
-  try{
-   for(const item of [...queue]){
-    if(window.gifuIsResetInProgress === true||!navigator.onLine)break;
-    if(item.blocked_reason)continue;
-    try{
-     const saved=await window.gifuServerSaveDaily(item);
-     const remaining=(Array.isArray(window.gifuAppState.pendingCloudPatches)?window.gifuAppState.pendingCloudPatches:[]).filter(x=>x.id!==item.id);
-     const merged=cloudClone(saved.records||{});
-     // Preserve later offline edits while the current queue item is committed.
-     for(const pending of remaining){
-      if(pending.facility_ref!==item.facility_ref||Number(pending.operational_year)!==Number(item.operational_year)||pending.season_type!==item.season_type)continue;
-      merged[pending.month_id]??={};merged[pending.month_id][String(pending.day)]??={};
-      Object.assign(merged[pending.month_id][String(pending.day)],pending.patch||{});
-     }
-     // Keep local attachment placeholders until their separate binary upload finishes.
-     // The server intentionally strips pending_upload entries from JSON archive records.
-     const previousBucket=getSeasonBucket(item.facility_ref,item.operational_year,item.season_type);
-     const previousDay=previousBucket?.[item.month_id]?.[String(item.day)]||{};
-     const pendingAttachments=(Array.isArray(previousDay.allegati)?previousDay.allegati:[]).filter(att=>att?.pending_upload===true&&att.local_id);
-     if(pendingAttachments.length){
-      merged[item.month_id]??={};merged[item.month_id][String(item.day)]??={};
-      const currentAttachments=Array.isArray(merged[item.month_id][String(item.day)].allegati)?merged[item.month_id][String(item.day)].allegati:[];
-      const currentIds=new Set(currentAttachments.map(att=>att?.local_id).filter(Boolean));
-      merged[item.month_id][String(item.day)].allegati=[...currentAttachments,...pendingAttachments.filter(att=>!currentIds.has(att.local_id))];
-     }
-     setSeasonBucket(item.facility_ref,item.operational_year,item.season_type,merged);
-     window.gifuAppState.pendingCloudPatches=remaining;
-     const key=currentCloudKey(item.facility_ref,item.operational_year,item.season_type);
-     window.gifuAppState.cloudSyncMeta??={};
-     window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(saved.records||{}),baseVersion:Number(saved.version)||0,conflict:false};
-     await window.gifuPersistStateNow();
-     completed++;
-    }catch(error){
-     const message=String(error?.message||"errore server");
-     const queuedItem=window.gifuAppState.pendingCloudPatches?.find(x=>x.id===item.id);
-     if(queuedItem&&/giornata firmata dal capo servizio/i.test(message)){
-      queuedItem.blocked_reason="signed_day";queuedItem.blocked_message=message;queuedItem.blocked_at=new Date().toISOString();
-     }else if(queuedItem&&/conflitto multi-dispositivo/i.test(message)){
-      queuedItem.blocked_reason="concurrent_edit";queuedItem.blocked_message=message;queuedItem.blocked_at=new Date().toISOString();
-     }
-     if(queuedItem?.blocked_reason){
-      try{await window.gifuPersistStateNow();}catch(storageError){console.error("Impossibile salvare il blocco della modifica offline:",storageError);}
-      cloudStatus(queuedItem.blocked_reason==="signed_day"?"Modifica offline bloccata: giornata firmata da un altro dispositivo. Dato conservato sul dispositivo; serve una verifica amministrativa.":"Conflitto tra dispositivi: la modifica è conservata localmente e non verrà sovrascritta. Serve una verifica prima della sincronizzazione.","warn");
-     }else cloudStatus("Sincronizzazione in attesa: "+message+". I dati restano sul dispositivo.","warn");
-     break;
-    }
-   }
-   const pending=Array.isArray(window.gifuAppState.pendingCloudPatches)?window.gifuAppState.pendingCloudPatches:[];
-   const signedBlocked=pending.filter(x=>x.blocked_reason==="signed_day").length;
-   const conflictBlocked=pending.filter(x=>x.blocked_reason==="concurrent_edit").length;
-   const otherBlocked=pending.filter(x=>!!x.blocked_reason&&!["signed_day","concurrent_edit"].includes(x.blocked_reason)).length;
-   const blocked=signedBlocked+conflictBlocked+otherBlocked,left=pending.length;
-   if(completed&&left===0)cloudStatus("Sincronizzazione completata · "+completed+" modifiche inviate","ok");
-   else if(blocked){
-    const details=[];
-    if(signedBlocked)details.push(signedBlocked+" bloccate per firma");
-    if(conflictBlocked)details.push(conflictBlocked+" in conflitto tra dispositivi");
-    if(otherBlocked)details.push(otherBlocked+" da verificare");
-    cloudStatus("Sincronizzate "+completed+" modifiche · "+details.join(" · ")+". Dati conservati sul dispositivo; serve una verifica.","warn");
-   }else if(completed)cloudStatus(completed+" modifiche inviate · "+left+" ancora in attesa","warn");
-   if(completed){window.gifuRenderDailyForm();window.gifuRenderDaysList();window.gifuRenderArchive();}
-  }finally{gifuPendingFlushBusy=false;}
- }
- async function gifuFlushPendingAttachmentUploads(){
-  if(window.gifuIsResetInProgress === true||!navigator.onLine||gifuPendingAttachmentBusy)return;
-  try{await (window.gifuAppStateReady||Promise.resolve())}catch(_){}
-  const queue=Array.isArray(window.gifuAppState.pendingAttachmentUploads)?window.gifuAppState.pendingAttachmentUploads:[];
-  if(!queue.length)return;
-  const client=window.gifuOperatorSupabaseClient;if(!client)return;
-  gifuPendingAttachmentBusy=true;let completed=0;
-  try{
-   for(const item of [...queue]){
-    if(window.gifuIsResetInProgress === true||!navigator.onLine)break;
-    try{
-     let objectPath=item.object_path||"",bucketName=item.storage_bucket||"gifu-daily-attachments";
-     if(!objectPath){
-      if(!item.cachedData)throw new Error("Contenuto locale dell'allegato mancante.");
-      const blob=await (await fetch(item.cachedData)).blob();
-      const prepared=await cloudCall({action:"attachment_create_upload",facility_ref:item.facility_ref,season_type:item.season_type,operational_year:item.operational_year,month_id:item.month_id,day_id:item.day_id,file_name:item.name,file_size:blob.size,mime_type:item.type,page:"daily"});
-      if(!prepared?.success||!prepared.path||!prepared.token)throw new Error("Preparazione caricamento non riuscita.");
-      objectPath=prepared.path;bucketName=prepared.bucket||bucketName;
-      const {error:uploadError}=await client.storage.from(bucketName).uploadToSignedUrl(objectPath,prepared.token,blob,{contentType:item.type,upsert:false});
-      if(uploadError)throw new Error("Caricamento non riuscito: "+uploadError.message);
-      // Persist the path only after the bytes are actually uploaded. Otherwise a failed
-      // upload would leave a path in the queue and the retry could skip the upload step.
-      item.object_path=objectPath;item.storage_bucket=bucketName;
-      await window.gifuPersistStateNow();
-     }
-     if(item.upload_confirmed!==true){
-      const confirm=await cloudCall({action:"attachment_confirm_upload",facility_ref:item.facility_ref,season_type:item.season_type,operational_year:item.operational_year,month_id:item.month_id,day_id:item.day_id,object_path:objectPath,file_name:item.name,mime_type:item.type,file_size:item.size,page:"daily",device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
-      if(!confirm?.success)throw new Error("Conferma allegato non riuscita.");
-      item.upload_confirmed=true;
-      await window.gifuPersistStateNow();
-     }
-     const bucket=window.gifuGetSeasonBucket?.(item.facility_ref,item.operational_year,item.season_type);
-     const record=bucket?.[item.month_id]?.[String(item.day_id)];
-     if(!record)throw new Error("Giornata locale non trovata: allegato mantenuto in coda.");
-     const attachments=Array.isArray(record.allegati)?record.allegati:[];
-     const target=attachments.find(a=>a.local_id===item.id);
-     if(!target){window.gifuAppState.pendingAttachmentUploads=window.gifuAppState.pendingAttachmentUploads.filter(x=>x.id!==item.id);await window.gifuPersistStateNow();completed++;continue;}
-     const finalized={...target,storage_bucket:bucketName,object_path:objectPath,pending_upload:false};
-     delete finalized.local_id;
-     const next=attachments.map(a=>a.local_id===item.id?finalized:a);
-     item.finalize_event_id=item.finalize_event_id||crypto.randomUUID();
-     await window.gifuPersistStateNow();
-     const remoteAttachmentBase=attachments.filter(att=>att?.pending_upload!==true).map(att=>{const clean={...att};delete clean.cachedData;delete clean.data;delete clean.local_id;return clean;});
-     const saved=await window.gifuServerSaveDaily({facility_ref:item.facility_ref,season_type:item.season_type,operational_year:item.operational_year,month_id:item.month_id,day:String(item.day_id),patch:{allegati:next},base_patch:{allegati:remoteAttachmentBase},facility_settings:window.gifuAppState.facilitySettings?.[item.facility_ref]||{},event_id:item.finalize_event_id,device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
-     if(!saved||!Number.isInteger(Number(saved.version)))throw new Error("Il server non ha confermato il salvataggio del riferimento allegato.");
-     window.gifuSetSeasonBucket(item.facility_ref,item.operational_year,item.season_type,saved.records||{});
-     const localBucket=window.gifuGetSeasonBucket(item.facility_ref,item.operational_year,item.season_type);
-     localBucket[item.month_id]??={};localBucket[item.month_id][String(item.day_id)]??={};
-     localBucket[item.month_id][String(item.day_id)].allegati=next;
-     window.gifuAppState.pendingAttachmentUploads=window.gifuAppState.pendingAttachmentUploads.filter(x=>x.id!==item.id);
-     const key=[item.facility_ref,Number(item.operational_year),item.season_type].join("|");
-     window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:JSON.parse(JSON.stringify(saved.records||{})),baseVersion:Number(saved.version),conflict:false};
-     await window.gifuPersistStateNow();
-     completed++;
-    }catch(error){
-     cloudStatus("Allegato ancora in attesa: "+(error?.message||"errore di caricamento")+". Il file resta conservato sul dispositivo.","warn");
-     break;
-    }
-   }
-   if(completed){window.gifuRenderDailyForm();window.gifuRenderDaysList();window.gifuRenderArchive();}
-   const left=(window.gifuAppState.pendingAttachmentUploads||[]).length;
-   if(completed&&left===0)cloudStatus("Allegati sincronizzati · "+completed+" file caricati","ok");
-   else if(completed)cloudStatus("Caricati "+completed+" allegati · "+left+" ancora in attesa","warn");
-  }finally{gifuPendingAttachmentBusy=false;}
- }
- let gifuPendingAttachmentBusy=false;
- window.gifuFlushPendingAttachmentUploads=gifuFlushPendingAttachmentUploads;
- window.gifuFlushPendingCloudPatches=gifuFlushPendingCloudPatches;
  window.gifuServerSaveDaily=async function(args){
   if(!navigator.onLine)throw new Error("Connessione al server assente: nessuna modifica è stata salvata.");
   let waitCount=0;
@@ -7264,49 +6824,13 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   cloudBusy=true;clearTimeout(cloudTimer);
   try{
    const remoteResult=await cloudCall({action:"get",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily"});
-   const remote=remoteResult.archive;
-   const signatureKey=[args.facility_ref,args.season_type,Number(args.operational_year),args.month_id,String(args.day)].join("|");
-   if(window.gifuDailySignatureMap?.[signatureKey]?.action==="signed")throw new Error("Giornata firmata dal Capo Servizio su un altro dispositivo: modifica non sincronizzata. Chiedi all’amministratore di riaprire la giornata.");
-   const records=cloudClone(remote?.records||{});
+   const remote=remoteResult.archive,records=cloudClone(remote?.records||{});
    records[args.month_id]??={};records[args.month_id][String(args.day)]??={};
-   const currentDay=records[args.month_id][String(args.day)];
-   const basePatch=args.base_patch&&typeof args.base_patch==="object"?args.base_patch:null;
-   if(basePatch){
-    const changed=[];
-    for(const field of Object.keys(args.patch||{})){
-     const baseValue=Object.prototype.hasOwnProperty.call(basePatch,field)?basePatch[field]:null;
-     const remoteValue=currentDay[field]??null;
-     const intendedValue=args.patch[field]??null;
-     if(!samePatchValue(field,remoteValue,baseValue)&&!samePatchValue(field,remoteValue,intendedValue))changed.push(field);
-    }
-    if(changed.length)throw new Error("Conflitto multi-dispositivo: "+changed.join(", ")+ " è stato modificato anche su un altro dispositivo. La tua modifica resta conservata e richiede una verifica.");
-   }
-   Object.assign(currentDay,args.patch||{});
-   // Local-only queued attachments must never be serialized into the remote archive.
-   // Their upload queue commits them after the binary object has reached private Storage.
-   for(const days of Object.values(records)){
-    if(!days||typeof days!=="object")continue;
-    for(const record of Object.values(days)){
-     if(Array.isArray(record?.allegati)){
-      record.allegati=record.allegati.filter(attachment=>attachment?.pending_upload!==true);
-      for(const attachment of record.allegati){if(attachment?.object_path){delete attachment.cachedData;delete attachment.data;delete attachment.local_id;}}
-     }
-    }
-   }
-   const saved=await cloudCall({action:"save",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily",records,facility_settings:remote?.facility_settings||args.facility_settings||{},expected_version:Number(remote?.version)||0,event_id:args.event_id||crypto.randomUUID(),device_label:args.device_label||(navigator.userAgent||"Dispositivo").slice(0,160)});
-   // Never treat a version conflict or incomplete server response as a successful queue delivery.
-   if(saved?.conflict===true||saved?.success!==true)throw new Error("Archivio modificato da un altro dispositivo. La modifica resta in attesa; riprova dopo la riconciliazione.");
-   let confirmedRecords=records,confirmedVersion=Number(saved.version);
-   if(saved.duplicate===true||!Number.isInteger(confirmedVersion)||confirmedVersion<1){
-    // A previous attempt may have committed while its response was lost.
-    // The RPC confirms duplicate event IDs; read back the authoritative archive before removing the queue item.
-    const check=await cloudCall({action:"get",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily"});
-    if(!check?.archive||!Number.isInteger(Number(check.archive.version)))throw new Error("Evento già ricevuto ma conferma archivio non disponibile. La modifica resta in attesa.");
-    confirmedRecords=check.archive.records||{};
-    confirmedVersion=Number(check.archive.version);
-   }
-   const key=currentCloudKey(args.facility_ref,args.operational_year,args.season_type);cloudVersions.set(key,confirmedVersion);
-   return {records:confirmedRecords,version:confirmedVersion,facility_settings:remote?.facility_settings||args.facility_settings||{}};
+   Object.assign(records[args.month_id][String(args.day)],args.patch||{});
+   const saved=await cloudCall({action:"save",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily",records,facility_settings:remote?.facility_settings||args.facility_settings||{},expected_version:Number(remote?.version)||0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+   if(saved.conflict)throw new Error("Archivio modificato da un altro dispositivo. Ricarica la giornata e riprova.");
+   const key=currentCloudKey(args.facility_ref,args.operational_year,args.season_type);cloudVersions.set(key,Number(saved.version)||0);
+   return {records,version:Number(saved.version)||0,facility_settings:remote?.facility_settings||args.facility_settings||{}};
   }finally{cloudBusy=false;if(cloudAgain){cloudAgain=false;cloudSyncCurrent();}}
  };
  function cloudClone(v){return v===undefined?undefined:JSON.parse(JSON.stringify(v));}
@@ -7331,8 +6855,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   if(cloudBusy){cloudAgain=true;return}cloudBusy=true;
   try{
    const {data:sessionResult,error:sessionError}=await db().auth.getSession();if(sessionError)throw sessionError;if(!sessionResult.session)return;
-   if((window.gifuAppState.pendingAttachmentUploads||[]).length){cloudStatus("Allegati offline in attesa: sincronizzazione archivio sospesa per evitare riferimenti incompleti.","warn");return;}
-   const fac=window.gifuAppState.selectedFacility,year=Number(window.gifuAppState.seasonYear),season=window.gifuAppState.selectedSeason;
+   const fac=appState.selectedFacility,year=Number(appState.seasonYear),season=appState.selectedSeason;
    if(!fac||!Number.isInteger(year)||!['estate','inverno'].includes(season))return;
    const key=currentCloudKey(fac,year,season),local=getSeasonBucket(fac,year,season),localHas=hasSeasonData(local);
    if(options.pull||!cloudVersions.has(key)){
@@ -7340,71 +6863,62 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     const result=await cloudCall({action:"get",facility_ref:fac,season_type:season,operational_year:year});
     const remote=result.archive;
     if(remote){
-     const remoteRecords=remote.records||{},meta=window.gifuAppState.cloudSyncMeta?.[key],base=meta?.baseRecords;
+     const remoteRecords=remote.records||{},meta=appState.cloudSyncMeta?.[key],base=meta?.baseRecords;
      cloudVersions.set(key,Number(remote.version)||0);
      if(!localHas){
       setSeasonBucket(fac,year,season,remoteRecords);
-      if(remote.facility_settings)window.gifuAppState.facilitySettings[fac]=remote.facility_settings;
-      window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(remoteRecords),baseVersion:Number(remote.version)||0,conflict:false};
-      await window.gifuPersistStateNow();window.gifuRenderDailyForm();window.gifuRenderDaysList();window.gifuRenderArchive();cloudStatus("Archivio centrale caricato · versione "+remote.version,"ok");
+      if(remote.facility_settings)appState.facilitySettings[fac]=remote.facility_settings;
+      appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={baseRecords:cloudClone(remoteRecords),baseVersion:Number(remote.version)||0,conflict:false};
+      await idbPut("main",appState);renderDailyForm();renderDaysList();renderArchive();cloudStatus("Archivio centrale caricato · versione "+remote.version,"ok");
      }else if(sameJson(local,remoteRecords)){
-      window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(remoteRecords),baseVersion:Number(remote.version)||0,conflict:false};
-      await window.gifuPersistStateNow();cloudStatus("Archivio sincronizzato · versione "+remote.version,"ok");
+      appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={baseRecords:cloudClone(remoteRecords),baseVersion:Number(remote.version)||0,conflict:false};
+      await idbPut("main",appState);cloudStatus("Archivio sincronizzato · versione "+remote.version,"ok");
      }else if(base){
       const merged=cloudMerge3(base,local,remoteRecords);
       if(merged.conflicts.length){
-       window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={...(meta||{}),conflict:true,remoteVersion:remote.version,conflictPaths:merged.conflicts.slice(0,40)};
-       await window.gifuPersistStateNow();cloudStatus("Conflitto su "+merged.conflicts.length+" campo/i: nessun dato è stato sovrascritto.","warn");return;
+       appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={...(meta||{}),conflict:true,remoteVersion:remote.version,conflictPaths:merged.conflicts.slice(0,40)};
+       await idbPut("main",appState);cloudStatus("Conflitto su "+merged.conflicts.length+" campo/i: nessun dato è stato sovrascritto.","warn");return;
       }
-      const saved=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:merged.value,facility_settings:window.gifuAppState.facilitySettings?.[fac]||remote.facility_settings||{},expected_version:Number(remote.version)||0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+      const saved=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:merged.value,facility_settings:appState.facilitySettings?.[fac]||remote.facility_settings||{},expected_version:Number(remote.version)||0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
       if(saved.conflict)throw new Error("L'archivio è cambiato ancora durante la riconciliazione. Riprova.");
       setSeasonBucket(fac,year,season,merged.value);cloudVersions.set(key,saved.version);
-      window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(merged.value),baseVersion:saved.version,conflict:false};
-      await window.gifuPersistStateNow();window.gifuRenderDailyForm();window.gifuRenderDaysList();window.gifuRenderArchive();cloudStatus("Modifiche locali e centrali unite · versione "+saved.version,"ok");
+      appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={baseRecords:cloudClone(merged.value),baseVersion:saved.version,conflict:false};
+      await idbPut("main",appState);renderDailyForm();renderDaysList();renderArchive();cloudStatus("Modifiche locali e centrali unite · versione "+saved.version,"ok");
      }else{
-      window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={conflict:true,remoteVersion:remote.version,needsManualReview:true};
-      await window.gifuPersistStateNow();cloudStatus("Conflitto iniziale: dati locali e centrali differenti. Nessun dato è stato sovrascritto.","warn");return;
+      appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={conflict:true,remoteVersion:remote.version,needsManualReview:true};
+      await idbPut("main",appState);cloudStatus("Conflitto iniziale: dati locali e centrali differenti. Nessun dato è stato sovrascritto.","warn");return;
      }
     }else if(localHas){
-     const saved=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:local,facility_settings:window.gifuAppState.facilitySettings?.[fac]||{},expected_version:0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+     const saved=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:local,facility_settings:appState.facilitySettings?.[fac]||{},expected_version:0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
      if(saved.conflict)throw new Error("Archivio creato contemporaneamente da un altro dispositivo. Ricarica prima di continuare.");
-     cloudVersions.set(key,saved.version);window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(local),baseVersion:saved.version,conflict:false};await window.gifuPersistStateNow();cloudStatus("Primo caricamento completato · versione "+saved.version,"ok");
+     cloudVersions.set(key,saved.version);appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={baseRecords:cloudClone(local),baseVersion:saved.version,conflict:false};await idbPut("main",appState);cloudStatus("Primo caricamento completato · versione "+saved.version,"ok");
     }else{cloudVersions.set(key,0);cloudStatus("Nessun dato centrale per questo impianto e stagione.","warn");}
     return;
    }
    if(!navigator.onLine){cloudStatus("Offline: modifiche conservate sul dispositivo, sincronizzazione in attesa.","warn");return;}
    const expected=cloudVersions.get(key);if(expected===undefined)return;
-   const saved=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:local,facility_settings:window.gifuAppState.facilitySettings?.[fac]||{},expected_version:expected,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+   const saved=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:local,facility_settings:appState.facilitySettings?.[fac]||{},expected_version:expected,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
    if(saved.conflict){
-    const meta=window.gifuAppState.cloudSyncMeta?.[key],base=meta?.baseRecords;
-    if(!base||!saved.current_records){window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={...(meta||{}),conflict:true,remoteVersion:saved.current_version};await window.gifuPersistStateNow();cloudStatus("Conflitto: dati locali conservati. Serve una revisione manuale.","warn");return;}
+    const meta=appState.cloudSyncMeta?.[key],base=meta?.baseRecords;
+    if(!base||!saved.current_records){appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={...(meta||{}),conflict:true,remoteVersion:saved.current_version};await idbPut("main",appState);cloudStatus("Conflitto: dati locali conservati. Serve una revisione manuale.","warn");return;}
     const merged=cloudMerge3(base,local,saved.current_records);
-    if(merged.conflicts.length){window.gifuAppState.cloudSyncMeta[key]={...(meta||{}),conflict:true,remoteVersion:saved.current_version,conflictPaths:merged.conflicts.slice(0,40)};await window.gifuPersistStateNow();cloudStatus("Conflitto su "+merged.conflicts.length+" campo/i: nessun dato è stato sovrascritto.","warn");return;}
-    const retry=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:merged.value,facility_settings:window.gifuAppState.facilitySettings?.[fac]||{},expected_version:Number(saved.current_version)||0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+    if(merged.conflicts.length){appState.cloudSyncMeta[key]={...(meta||{}),conflict:true,remoteVersion:saved.current_version,conflictPaths:merged.conflicts.slice(0,40)};await idbPut("main",appState);cloudStatus("Conflitto su "+merged.conflicts.length+" campo/i: nessun dato è stato sovrascritto.","warn");return;}
+    const retry=await cloudCall({action:"save",facility_ref:fac,season_type:season,operational_year:year,records:merged.value,facility_settings:appState.facilitySettings?.[fac]||{},expected_version:Number(saved.current_version)||0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
     if(retry.conflict)throw new Error("Nuova modifica concorrente durante la sincronizzazione. Riprova.");
-    setSeasonBucket(fac,year,season,merged.value);cloudVersions.set(key,retry.version);window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(merged.value),baseVersion:retry.version,conflict:false};await window.gifuPersistStateNow();window.gifuRenderDailyForm();window.gifuRenderDaysList();window.gifuRenderArchive();cloudStatus("Sincronizzazione riconciliata · versione "+retry.version,"ok");return;
+    setSeasonBucket(fac,year,season,merged.value);cloudVersions.set(key,retry.version);appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={baseRecords:cloudClone(merged.value),baseVersion:retry.version,conflict:false};await idbPut("main",appState);renderDailyForm();renderDaysList();renderArchive();cloudStatus("Sincronizzazione riconciliata · versione "+retry.version,"ok");return;
    }
-   cloudVersions.set(key,saved.version);window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(local),baseVersion:saved.version,conflict:false};await window.gifuPersistStateNow();cloudStatus("Sincronizzazione completata · versione "+saved.version,"ok");
+   cloudVersions.set(key,saved.version);appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={baseRecords:cloudClone(local),baseVersion:saved.version,conflict:false};await idbPut("main",appState);cloudStatus("Sincronizzazione completata · versione "+saved.version,"ok");
   }catch(e){
-   console.error("Sincronizzazione archivio non riuscita:",e);
-   cloudStatus("Sincronizzazione non riuscita: "+(e?.message||"errore di comunicazione")+". I dati locali non sono stati cancellati.","error");
+   // La sincronizzazione automatica di sfondo non deve interrompere la navigazione
+   // con avvisi invasivi. Gli errori di autorizzazione vengono mostrati soltanto
+   // quando l'utente conferma davvero un salvataggio, tramite gifuServerSaveDaily.
+   console.warn("Sincronizzazione automatica non completata; nessun avviso mostrato durante la navigazione.",e);
   }
   finally{cloudBusy=false;if(cloudAgain){cloudAgain=false;cloudSyncCurrent()}}
  }
- window.gifuQueueCloudSync=function(){
-  clearTimeout(cloudTimer);
-  cloudTimer=setTimeout(async()=>{
-   // Le modifiche giornaliere offline hanno precedenza sul normale push/pull:
-   // prima si svuota la coda, poi si riconcilia l'archivio completo.
-   try{await gifuFlushPendingCloudPatches();}catch(error){console.warn("Coda offline ancora in attesa:",error);}
-   try{await gifuFlushPendingAttachmentUploads();}catch(error){console.warn("Allegati offline ancora in attesa:",error);}
-   if((window.gifuAppState.pendingAttachmentUploads||[]).length)return;
-   await cloudSyncCurrent();
-  },1800);
- };
- window.gifuSyncNow=async function(){await gifuFlushPendingCloudPatches();await gifuFlushPendingAttachmentUploads();return cloudSyncCurrent({pull:true})};
- setTimeout(async()=>{await gifuFlushPendingCloudPatches();await gifuFlushPendingAttachmentUploads();},1800);
- window.addEventListener("online",async()=>{await gifuFlushPendingCloudPatches();await gifuFlushPendingAttachmentUploads();await cloudSyncCurrent({pull:true,silentPermissionErrors:true});});
+ window.gifuQueueCloudSync=function(){clearTimeout(cloudTimer);cloudTimer=setTimeout(()=>cloudSyncCurrent(),1800)};
+ window.gifuSyncNow=function(){return cloudSyncCurrent({pull:true})};
+ window.addEventListener("online",()=>cloudSyncCurrent({pull:true,silentPermissionErrors:true}));
 
   // Misura il badge in base ai pulsanti reali. Condiviso tra accesso admin diretto e operatore.
   function gifuFitAdminBadgeToButtons(){
@@ -7580,7 +7094,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       if(status){status.textContent="";status.classList.remove("gifu-login-busy","gifu-login-error");status.style.display="none";}
       if(accessProgress)accessProgress.classList.remove("gifu-access-progress-visible");
       appVisible(verifiedUser);
-      setTimeout(()=>window.gifuSyncNow(),350);
+      setTimeout(()=>cloudSyncCurrent({pull:true,silentPermissionErrors:true}),350);
     }catch(e){
       try{await rejectOperatorSession(db());}catch(_){}
       if(accessProgress)accessProgress.classList.remove("gifu-access-progress-visible");
@@ -7682,7 +7196,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     if(status) status.textContent="";
     const name=verifiedUser.full_name || verifiedUser.username;
     appVisible(verifiedUser);
-    setTimeout(()=>window.gifuSyncNow(),350);
+    setTimeout(()=>cloudSyncCurrent({pull:true,silentPermissionErrors:true}),350);
     const loginBox=$("gifuUserLoginBox");
     if(loginBox) loginBox.classList.add("admin-hidden");
     const successName=$("gifuActivationSuccessName");
@@ -7973,7 +7487,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       await window.gifuLoadOperatorPermissions(c);
       window.gifuAppVisible(user);
       const status=$("gifuUserLoginStatus");if(status)status.textContent="";
-      if(typeof window.gifuCloudSyncCurrent==="function")setTimeout(()=>window.gifuSyncNow(),350);
+      if(typeof window.gifuCloudSyncCurrent==="function")setTimeout(()=>window.gifuCloudSyncCurrent({pull:true,silentPermissionErrors:true}),350);
       return true;
     }catch(e){
       const status=$("gifuUserLoginStatus");
@@ -8023,18 +7537,5 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});
   else init();
 })();
-</script><script id="gifu-pwa-service-worker">
-(function(){
-  if(!("serviceWorker" in navigator))return;
-  // Service Worker solo in contesti supportati (HTTPS/localhost).
-  // L'APK WebView continua a usare il pacchetto HTML locale e non viene alterato.
-  if(location.protocol!=="https:"&&location.hostname!=="localhost"&&location.hostname!=="127.0.0.1")return;
-  window.addEventListener("load",function(){
-    navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(function(error){
-      console.warn("Registrazione PWA non riuscita:",error);
-    });
-  },{once:true});
-})();
-</script>
-</body>
+</script></body>
 </html>
