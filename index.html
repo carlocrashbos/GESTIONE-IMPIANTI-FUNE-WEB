@@ -5579,6 +5579,9 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       }
       const expectedVersion = Number(remoteCheck.archive.version);
       if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new Error("Versione server non valida: reset annullato.");
+      // Snapshot locale temporaneo: resta disponibile solo se il reset centrale riesce ma il salvataggio locale fallisce.
+      if (dbHandle) await idbPut("reset_preflight_backup", JSON.parse(JSON.stringify(current)));
+      else localStorage.setItem("reset_preflight_backup", JSON.stringify(current));
       const serverResult = await window.gifuCloudCall({
         action: "keep_only_december_2026",
         facility_ref: facilityRef,
@@ -5606,8 +5609,19 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
         resetMarker: serverResult.reset.reset_marker || null,
         conflict: false
       };
-      if (dbHandle) await idbPut("main", cleanedState);
-      else localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanedState));
+      if (dbHandle) {
+        await idbPut("main", cleanedState);
+        const verifyLocal = await idbGet("main");
+        if (!verifyLocal?.records?.[facilityRef]?.["2026"]?.inverno?.DICEMBRE) throw new Error("Salvataggio locale non verificato: snapshot di sicurezza conservato.");
+        const tx = dbHandle.transaction("appState", "readwrite");
+        tx.objectStore("appState").delete("reset_preflight_backup");
+        await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
+      } else {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanedState));
+        const verifyLocal = JSON.parse(localStorage.getItem(STORAGE_KEY)||"null");
+        if (!verifyLocal?.records?.[facilityRef]?.["2026"]?.inverno?.DICEMBRE) throw new Error("Salvataggio locale non verificato: snapshot di sicurezza conservato.");
+        localStorage.removeItem("reset_preflight_backup");
+      }
       appState = cleanedState;
       for (const legacyKey of ["registro_impianti_estiva_v1","registro_impianti_invernale_v1"]) localStorage.removeItem(legacyKey);
       setSeasonMonths();
