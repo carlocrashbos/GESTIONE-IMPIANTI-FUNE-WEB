@@ -7044,10 +7044,12 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       const prepared=await cloudCall({action:"attachment_create_upload",facility_ref:item.facility_ref,season_type:item.season_type,operational_year:item.operational_year,month_id:item.month_id,day_id:item.day_id,file_name:item.name,file_size:blob.size,mime_type:item.type,page:"daily"});
       if(!prepared?.success||!prepared.path||!prepared.token)throw new Error("Preparazione caricamento non riuscita.");
       objectPath=prepared.path;bucketName=prepared.bucket||bucketName;
-      item.object_path=objectPath;item.storage_bucket=bucketName;
-      if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
       const {error:uploadError}=await client.storage.from(bucketName).uploadToSignedUrl(objectPath,prepared.token,blob,{contentType:item.type,upsert:false});
       if(uploadError)throw new Error("Caricamento non riuscito: "+uploadError.message);
+      // Persist the path only after the bytes are actually uploaded. Otherwise a failed
+      // upload would leave a path in the queue and the retry could skip the upload step.
+      item.object_path=objectPath;item.storage_bucket=bucketName;
+      if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
      }
      if(item.upload_confirmed!==true){
       const confirm=await cloudCall({action:"attachment_confirm_upload",facility_ref:item.facility_ref,season_type:item.season_type,operational_year:item.operational_year,month_id:item.month_id,day_id:item.day_id,object_path:objectPath,file_name:item.name,mime_type:item.type,file_size:item.size,page:"daily",device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
