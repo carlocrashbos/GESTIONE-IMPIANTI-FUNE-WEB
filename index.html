@@ -5563,15 +5563,17 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       await saveQueue;
       if (!navigator.onLine) throw new Error("Connessione assente: reset annullato.");
       if (typeof window.gifuCloudCall !== "function") throw new Error("Collegamento Supabase non disponibile.");
+      const current = appState;
+      const keptFacility = current.records?.[facilityRef]?.["2026"]?.inverno?.DICEMBRE;
+      if (!keptFacility || typeof keptFacility !== "object") throw new Error("Reset annullato: dicembre 2026 non è presente nella copia locale. Nessun dato centrale è stato cancellato.");
       const serverResult = await window.gifuCloudCall({
         action: "keep_only_december_2026",
         facility_ref: facilityRef,
+        season_type: "inverno",
+        operational_year: 2026,
         reason: "Reset provvisorio richiesto dall'amministratore: mantenere solo dicembre 2026."
       });
       if (serverResult?.success !== true || serverResult?.reset?.success !== true) throw new Error(serverResult?.error || "Il server non ha confermato il reset.");
-      const current = appState;
-      const keptFacility = current.records?.[facilityRef]?.["2026"]?.inverno?.DICEMBRE;
-      if (!keptFacility || typeof keptFacility !== "object") throw new Error("ATTENZIONE: reset centrale eseguito, ma dicembre 2026 non è presente nella copia locale. Non effettuare altre modifiche: serve riallineamento assistito.");
       const newRecords = { [facilityRef]: { "2026": { inverno: { DICEMBRE: keptFacility } } } };
       const cleanedState = {
         ...current,
