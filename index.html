@@ -5980,16 +5980,24 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
 
   document.getElementById("seasonTypeSelect").addEventListener("change", async (e) => {
     const nextSeason = e.target.value === "inverno" ? "inverno" : "estate";
-    if (nextSeason === appState.selectedSeason) return;
+    const changed = nextSeason !== appState.selectedSeason;
+    // Riallinea sempre lo stato e l'interfaccia: il selettore può essere già
+    // sul valore scelto mentre intestazione/tema provengono da un render precedente.
     appState.selectedSeason = nextSeason;
-    appState.activeMonthIdx = 0; appState.activeDay = 1;
-    setSeasonMonths(); saveState(); renderAppHeader(); renderMonthChips();
-    renderDailyForm(); renderDaysList(); renderArchive(); populateComparisonMonths();
+    if (changed) { appState.activeMonthIdx = 0; appState.activeDay = 1; }
+    setSeasonMonths();
+    saveState();
+    renderAppHeader(); renderMonthChips(); renderDailyForm(); renderDaysList(); renderArchive(); populateComparisonMonths();
     if (document.getElementById("viewCompare").style.display !== "none") renderComparison();
-    showToast(appState.selectedSeason === "estate" ? "Stagione estiva selezionata" : "Stagione invernale selezionata");
-    // Ogni stagione usa un archivio cloud separato: sincronizza quello appena selezionato.
+    if (changed) showToast(nextSeason === "estate" ? "Stagione estiva selezionata" : "Stagione invernale selezionata");
+    // Il cambio grafico non deve dipendere dal completamento della richiesta cloud.
     if (navigator.onLine && typeof window.gifuSyncNow === "function") {
-      await window.gifuSyncNow({pull:true});
+      try {
+        await window.gifuSyncNow({pull:true});
+      } catch (error) {
+        console.error("Sincronizzazione stagione non riuscita:", error);
+        cloudStatus("Stagione selezionata sul dispositivo. Sincronizzazione non riuscita: " + (error?.message || "errore di comunicazione"), "error");
+      }
       renderAppHeader(); renderMonthChips(); renderDailyForm(); renderDaysList(); renderArchive();
     }
   });
@@ -7331,10 +7339,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
    }
    cloudVersions.set(key,saved.version);window.gifuAppState.cloudSyncMeta??={};window.gifuAppState.cloudSyncMeta[key]={baseRecords:cloudClone(local),baseVersion:saved.version,conflict:false};await idbPut("main",window.gifuAppState);cloudStatus("Sincronizzazione completata · versione "+saved.version,"ok");
   }catch(e){
-   // La sincronizzazione automatica di sfondo non deve interrompere la navigazione
-   // con avvisi invasivi. Gli errori di autorizzazione vengono mostrati soltanto
-   // quando l'utente conferma davvero un salvataggio, tramite gifuServerSaveDaily.
-   console.warn("Sincronizzazione automatica non completata; nessun avviso mostrato durante la navigazione.",e);
+   console.error("Sincronizzazione archivio non riuscita:",e);
+   cloudStatus("Sincronizzazione non riuscita: "+(e?.message||"errore di comunicazione")+". I dati locali non sono stati cancellati.","error");
   }
   finally{cloudBusy=false;if(cloudAgain){cloudAgain=false;cloudSyncCurrent()}}
  }
