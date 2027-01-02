@@ -7050,11 +7050,15 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
      completed++;
     }catch(error){
      const message=String(error?.message||"errore server");
-     if(/giornata firmata dal capo servizio/i.test(message)){
-      const queuedItem=appState.pendingCloudPatches?.find(x=>x.id===item.id);
-      if(queuedItem){queuedItem.blocked_reason="signed_day";queuedItem.blocked_message=message;queuedItem.blocked_at=new Date().toISOString();}
+     const queuedItem=appState.pendingCloudPatches?.find(x=>x.id===item.id);
+     if(queuedItem&&/giornata firmata dal capo servizio/i.test(message)){
+      queuedItem.blocked_reason="signed_day";queuedItem.blocked_message=message;queuedItem.blocked_at=new Date().toISOString();
+     }else if(queuedItem&&/conflitto multi-dispositivo/i.test(message)){
+      queuedItem.blocked_reason="concurrent_edit";queuedItem.blocked_message=message;queuedItem.blocked_at=new Date().toISOString();
+     }
+     if(queuedItem?.blocked_reason){
       try{if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));}catch(storageError){console.error("Impossibile salvare il blocco della modifica offline:",storageError);}
-      cloudStatus("Modifica offline bloccata: la giornata è stata firmata da un altro dispositivo. Il dato è conservato e non verrà inviato automaticamente dopo una riapertura.","warn");
+      cloudStatus(queuedItem.blocked_reason==="signed_day"?"Modifica offline bloccata: giornata firmata da un altro dispositivo. Dato conservato sul dispositivo; serve una verifica amministrativa.":"Conflitto tra dispositivi: la modifica è conservata localmente e non verrà sovrascritta. Serve una verifica prima della sincronizzazione.","warn");
      }else cloudStatus("Sincronizzazione in attesa: "+message+". I dati restano sul dispositivo.","warn");
      break;
     }
