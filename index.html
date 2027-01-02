@@ -5570,11 +5570,21 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       const current = appState;
       const keptFacility = current.records?.[facilityRef]?.["2026"]?.inverno?.DICEMBRE;
       if (!keptFacility || typeof keptFacility !== "object") throw new Error("Reset annullato: dicembre 2026 non è presente nella copia locale. Nessun dato centrale è stato cancellato.");
+      const remoteCheck = await window.gifuCloudCall({
+        action: "get", facility_ref: facilityRef, season_type: "inverno", operational_year: 2026, page: "daily"
+      });
+      const remoteDecember = remoteCheck?.archive?.records?.DICEMBRE;
+      if (!remoteDecember || JSON.stringify(remoteDecember) !== JSON.stringify(keptFacility)) {
+        throw new Error("Reset annullato: i 31 giorni di dicembre sul telefono non coincidono esattamente con quelli sul server. Nessun dato centrale è stato cancellato.");
+      }
+      const expectedVersion = Number(remoteCheck.archive.version);
+      if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new Error("Versione server non valida: reset annullato.");
       const serverResult = await window.gifuCloudCall({
         action: "keep_only_december_2026",
         facility_ref: facilityRef,
         season_type: "inverno",
         operational_year: 2026,
+        expected_version: expectedVersion,
         reason: "Reset provvisorio richiesto dall'amministratore: mantenere solo dicembre 2026."
       });
       if (serverResult?.success !== true || serverResult?.reset?.success !== true) throw new Error(serverResult?.error || "Il server non ha confermato il reset.");
@@ -5588,9 +5598,17 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
         activeMonthIdx: ALL_MONTHS.findIndex(m => m.id === "DICEMBRE" && m.season === "inverno"),
         activeDay: 1
       };
-      appState = cleanedState;
+      cleanedState.cloudSyncMeta = {};
+      const keptKey = [facilityRef,2026,"inverno"].join("|");
+      cleanedState.cloudSyncMeta[keptKey] = {
+        baseRecords: JSON.parse(JSON.stringify(keptFacility)),
+        baseVersion: Number(serverResult.reset.preserved_version) || expectedVersion + 1,
+        resetMarker: serverResult.reset.reset_marker || null,
+        conflict: false
+      };
       if (dbHandle) await idbPut("main", cleanedState);
       else localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanedState));
+      appState = cleanedState;
       for (const legacyKey of ["registro_impianti_estiva_v1","registro_impianti_invernale_v1"]) localStorage.removeItem(legacyKey);
       setSeasonMonths();
       renderAppHeader(); renderMonthChips(); renderDailyForm(); renderDaysList(); populateComparisonMonths(); renderArchive(); switchView("daily"); closeFacilityModal();
