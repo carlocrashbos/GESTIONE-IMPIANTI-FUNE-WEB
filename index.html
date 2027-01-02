@@ -5618,14 +5618,14 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       if (dbHandle) {
         await idbPut("main", cleanedState);
         const verifyLocal = await idbGet("main");
-        if (!verifyLocal?.records?.[facilityRef]?.["2026"]?.inverno?.DICEMBRE) throw new Error("Salvataggio locale non verificato: snapshot di sicurezza conservato.");
+        if (!verifyLocal?.records?.[facilityRef]?.["2026"]?.inverno?.DICEMBRE || canonicalResetValue(verifyLocal) !== canonicalResetValue(cleanedState)) throw new Error("Verifica completa del salvataggio locale non riuscita: snapshot di sicurezza conservato.");
         const tx = dbHandle.transaction("appState", "readwrite");
         tx.objectStore("appState").delete("reset_preflight_backup");
         await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
       } else {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanedState));
         const verifyLocal = JSON.parse(localStorage.getItem(STORAGE_KEY)||"null");
-        if (!verifyLocal?.records?.[facilityRef]?.["2026"]?.inverno?.DICEMBRE) throw new Error("Salvataggio locale non verificato: snapshot di sicurezza conservato.");
+        if (!verifyLocal?.records?.[facilityRef]?.["2026"]?.inverno?.DICEMBRE || canonicalResetValue(verifyLocal) !== canonicalResetValue(cleanedState)) throw new Error("Verifica completa del salvataggio locale non riuscita: snapshot di sicurezza conservato.");
         localStorage.removeItem("reset_preflight_backup");
       }
       appState = cleanedState;
