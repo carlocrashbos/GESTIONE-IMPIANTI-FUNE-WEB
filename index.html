@@ -2673,6 +2673,10 @@ table.excel-sheet th.preview-tend-right {
         <div>
           <span class="section-label">Condizioni Meteo (selezione multipla)</span>
           <div class="weather-grid" id="dailyWeatherGrid"></div>
+          <div id="dailySignaturePanel" class="daily-signature-panel" style="margin-top:12px;padding:12px;border:1px solid #d5dce5;border-radius:12px;">
+            <div id="dailySignatureStatus" class="admin-help" role="status">Stato firma non ancora verificato.</div>
+            <div id="dailySignatureActions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"></div>
+          </div>
         </div>
 
         <div>
@@ -3643,6 +3647,8 @@ table.excel-sheet th.preview-tend-right {
   function localEditAllowed(field) {
     const p=window.gifuOperatorPermissions;
     if(!p) return false;
+    const signKey=[appState.selectedFacility,appState.selectedSeason,Number(appState.seasonYear),MONTHS[appState.activeMonthIdx]?.id,String(appState.activeDay)].join("|");
+    if(window.gifuDailySignatureMap?.[signKey]?.action==="signed")return false;
     if(p.role==="admin" || p.role==="co_admin") return true;
     if(p.write!==true || p["features.edit_current"]!==true) return false;
     if(selectedDayIsPast() && p["features.edit_history"]!==true) return false;
@@ -3762,8 +3768,61 @@ table.excel-sheet th.preview-tend-right {
       wGrid.appendChild(btn);
     }
 
+    renderDailySignaturePanel();
     updateSummaryStats();
   }
+
+  function renderDailySignaturePanel(){
+    const status=document.getElementById("dailySignatureStatus"),actions=document.getElementById("dailySignatureActions");
+    if(!status||!actions)return;
+    actions.textContent="";
+    if(!appState.selectedFacility||!appState.seasonYear){status.textContent="Seleziona impianto e giornata.";return;}
+    const p=window.gifuOperatorPermissions||{},admin=p.role==="admin"||p.role==="co_admin";
+    const canSign=admin||p["features.sign_day"]===true;
+    const key=[appState.selectedFacility,appState.selectedSeason,Number(appState.seasonYear),MONTHS[appState.activeMonthIdx].id,String(appState.activeDay)].join("|");
+    const signature=window.gifuDailySignatureMap?.[key]||null;
+    if(signature?.action==="signed"){
+      status.textContent="Giornata firmata da "+(signature.actor_full_name||signature.actor_username||"Capo Servizio")+" · "+new Date(signature.created_at).toLocaleString("it-IT");
+      if(admin){
+        const reopen=document.createElement("button");reopen.type="button";reopen.className="sheet-action-btn btn-alt";reopen.textContent="Riapri giornata";
+        reopen.onclick=()=>window.gifuReopenCurrentDay();actions.appendChild(reopen);
+      }
+      return;
+    }
+    if(signature?.action==="reopened")status.textContent="Giornata riaperta · ultima operazione registrata";
+    else status.textContent="Giornata non ancora firmata.";
+    if(canSign){
+      const sign=document.createElement("button");sign.type="button";sign.className="sheet-action-btn btn-main";sign.textContent="Firma giornata · Capo Servizio";
+      sign.onclick=()=>window.gifuSignCurrentDay();actions.appendChild(sign);
+    }
+  }
+  window.gifuSignCurrentDay=async function(){
+    const p=window.gifuOperatorPermissions||{},admin=p.role==="admin"||p.role==="co_admin";
+    if(!admin&&p["features.sign_day"]!==true){showToast("Non hai il permesso di firma.");return;}
+    const m=MONTHS[appState.activeMonthIdx],fac=appState.selectedFacility,year=Number(appState.seasonYear);
+    if(!fac||!m||!Number.isInteger(year))return;
+    if(!confirm("Confermi la firma della giornata? Dopo la firma, le modifiche saranno bloccate."))return;
+    try{
+      const result=await window.gifuCloudCall({action:"sign_day",facility_ref:fac,season_type:appState.selectedSeason,operational_year:year,month_id:m.id,day_id:String(appState.activeDay),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+      if(result?.success!==true)throw new Error("Il server non ha confermato la firma.");
+      const check=await window.gifuCloudCall({action:"get",facility_ref:fac,season_type:appState.selectedSeason,operational_year:year,page:"daily"});
+      renderDailyForm();renderDaysList();showToast("Giornata firmata e bloccata.");
+    }catch(error){showToast(error.message||"Firma non riuscita.");}
+  };
+  window.gifuReopenCurrentDay=async function(){
+    const p=window.gifuOperatorPermissions||{};
+    if(p.role!=="admin"&&p.role!=="co_admin"){showToast("Riapertura riservata agli amministratori.");return;}
+    const reason=prompt("Motivo obbligatorio della riapertura (almeno 8 caratteri):");
+    if(reason===null)return;
+    if(reason.trim().length<8){showToast("Inserisci un motivo di almeno 8 caratteri.");return;}
+    const m=MONTHS[appState.activeMonthIdx],fac=appState.selectedFacility,year=Number(appState.seasonYear);
+    try{
+      const result=await window.gifuCloudCall({action:"reopen_day",facility_ref:fac,season_type:appState.selectedSeason,operational_year:year,month_id:m.id,day_id:String(appState.activeDay),reason:reason.trim(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+      if(result?.success!==true)throw new Error("Il server non ha confermato la riapertura.");
+      await window.gifuCloudCall({action:"get",facility_ref:fac,season_type:appState.selectedSeason,operational_year:year,page:"daily"});
+      renderDailyForm();renderDaysList();showToast("Giornata riaperta. Operazione registrata.");
+    }catch(error){showToast(error.message||"Riapertura non riuscita.");}
+  };
 
   function updateSummaryStats() {
     const fac = appState.selectedFacility;
@@ -6410,7 +6469,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   const ADMIN_FEATURE_PERMISSIONS = [
     ["edit_current","Modificare le registrazioni"],["edit_history","Modificare registrazioni precedenti"],
     ["notes","Leggere e modificare note e manutenzioni"],["attachments","Consultare e gestire allegati"],
-    ["weather_temperature","Modificare meteo e temperature"],["import_records","Importare registrazioni"],
+    ["weather_temperature","Modificare meteo e temperature"],
+    ["sign_day","Firmare la giornata come Capo Servizio"],["import_records","Importare registrazioni"],
     ["manage_facilities","Gestire impianti e configurazioni"]
   ];
   function adminPermissionCheckbox(id,label,checked){
@@ -6873,7 +6933,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  function setSeasonBucket(fac,year,season,value){appState.records??={};appState.records[fac]??={};appState.records[fac][String(year)]??={};appState.records[fac][String(year)][season]=value&&typeof value==="object"?value:{};}
  window.gifuSetSeasonBucket=setSeasonBucket;
  function sameJson(a,b){try{return JSON.stringify(a??{})===JSON.stringify(b??{})}catch(_){return false}}
- async function cloudCall(body){const c=db();const {data,error}=await c.functions.invoke("gifu-shared-archive",{body});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);return data;}
+ async async function cloudCall(body){const c=db();const {data,error}=await c.functions.invoke("gifu-shared-archive",{body});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);if(data&&Array.isArray(data.signatures)){const map={};for(const item of data.signatures){const key=[body.facility_ref,body.season_type,Number(body.operational_year),item.month_id,String(item.day_id)].join("|");map[key]=item;}window.gifuDailySignatureMap=map;}return data;}
  window.gifuCloudCall=cloudCall;
  window.gifuGetSeasonBucket=getSeasonBucket;
  let gifuPendingFlushBusy=false;
