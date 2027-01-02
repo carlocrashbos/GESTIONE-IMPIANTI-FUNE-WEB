@@ -4151,13 +4151,32 @@ table.excel-sheet th.preview-tend-right {
     }
   }
   async function commitSelectedDayPatch(patch){
-    if(!navigator.onLine)throw new Error('Connessione al server assente: nessuna modifica è stata salvata.');
     const fac=appState.selectedFacility,year=Number(appState.seasonYear),season=appState.selectedSeason,m=MONTHS[appState.activeMonthIdx],day=String(appState.activeDay);
     if(!fac||!Number.isInteger(year)||!m)throw new Error('Impianto o giornata non selezionati.');
+    if(!patch||typeof patch!=="object"||Array.isArray(patch))throw new Error("Modifica non valida.");
+    const eventId=crypto.randomUUID();
+    const queued={id:eventId,event_id:eventId,facility_ref:fac,season_type:season,operational_year:year,month_id:m.id,day,patch:JSON.parse(JSON.stringify(patch)),facility_settings:appState.facilitySettings?.[fac]||{},device_label:(navigator.userAgent||"Dispositivo").slice(0,160),created_at:new Date().toISOString()};
+    if(!navigator.onLine){
+      const bucket=window.gifuGetSeasonBucket?window.gifuGetSeasonBucket(fac,year,season):null;
+      if(!bucket)throw new Error("Archivio locale non disponibile: modifica non salvata.");
+      bucket[m.id]??={};bucket[m.id][day]??={};
+      Object.assign(bucket[m.id][day],queued.patch);
+      normalizeOperationalRecord(bucket[m.id][day]);
+      appState.pendingCloudPatches=Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches:[];
+      appState.pendingCloudPatches.push(queued);
+      try{
+        if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
+      }catch(error){
+        appState.pendingCloudPatches=appState.pendingCloudPatches.filter(item=>item.id!==eventId);
+        throw new Error("Salvataggio locale non riuscito: "+(error?.message||"spazio o archivio non disponibile"));
+      }
+      cloudStatus("Offline: modifica salvata sul dispositivo · "+appState.pendingCloudPatches.length+" in attesa di sincronizzazione","warn");
+      return {success:true,offline:true,queued:true};
+    }
     if(typeof window.gifuServerSaveDaily!=="function")throw new Error("Servizio di salvataggio centrale non disponibile.");
     let result;
     try{
-      result=await window.gifuServerSaveDaily({facility_ref:fac,season_type:season,operational_year:year,month_id:m.id,day,patch,facility_settings:appState.facilitySettings?.[fac]||{}});
+      result=await window.gifuServerSaveDaily({...queued});
     }catch(error){
       const raw=String(error?.message||"");
       if(/giornata.*chius|giorni.*chius|data.*chius|orario.*chius|modifica.*non.*consent|permess.*(scrivere|modificare|inserire)|not authorized|permission denied/i.test(raw)){
@@ -4165,7 +4184,6 @@ table.excel-sheet th.preview-tend-right {
       }
       throw error;
     }
-    // Local state is touched only after the server confirms the exact candidate.
     if(typeof window.gifuSetSeasonBucket!=="function")throw new Error("Aggiornamento archivio locale non disponibile.");
     window.gifuSetSeasonBucket(fac,year,season,result.records);
     if(result.facility_settings)appState.facilitySettings[fac]=result.facility_settings;
@@ -6821,6 +6839,47 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  function sameJson(a,b){try{return JSON.stringify(a??{})===JSON.stringify(b??{})}catch(_){return false}}
  async function cloudCall(body){const c=db();const {data,error}=await c.functions.invoke("gifu-shared-archive",{body});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);return data;}
  window.gifuCloudCall=cloudCall;
+ window.gifuGetSeasonBucket=getSeasonBucket;
+ let gifuPendingFlushBusy=false;
+ async function gifuFlushPendingCloudPatches(){
+  if(gifuPendingFlushBusy||!navigator.onLine)return;
+  try{await (window.gifuAppStateReady||Promise.resolve())}catch(_){}
+  const queue=Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches:[];
+  if(!queue.length)return;
+  gifuPendingFlushBusy=true;
+  let completed=0;
+  try{
+   for(const item of [...queue]){
+    if(!navigator.onLine)break;
+    try{
+     const saved=await window.gifuServerSaveDaily(item);
+     const remaining=(Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches:[]).filter(x=>x.id!==item.id);
+     const merged=cloudClone(saved.records||{});
+     // Preserve later offline edits while the current queue item is committed.
+     for(const pending of remaining){
+      if(pending.facility_ref!==item.facility_ref||Number(pending.operational_year)!==Number(item.operational_year)||pending.season_type!==item.season_type)continue;
+      merged[pending.month_id]??={};merged[pending.month_id][String(pending.day)]??={};
+      Object.assign(merged[pending.month_id][String(pending.day)],pending.patch||{});
+     }
+     setSeasonBucket(item.facility_ref,item.operational_year,item.season_type,merged);
+     appState.pendingCloudPatches=remaining;
+     const key=currentCloudKey(item.facility_ref,item.operational_year,item.season_type);
+     appState.cloudSyncMeta??={};
+     appState.cloudSyncMeta[key]={baseRecords:cloudClone(saved.records||{}),baseVersion:Number(saved.version)||0,conflict:false};
+     if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
+     completed++;
+    }catch(error){
+     cloudStatus("Sincronizzazione in attesa: "+(error?.message||"errore server")+". I dati restano sul dispositivo.","warn");
+     break;
+    }
+   }
+   const left=Array.isArray(appState.pendingCloudPatches)?appState.pendingCloudPatches.length:0;
+   if(completed&&left===0)cloudStatus("Sincronizzazione completata · "+completed+" modifiche inviate","ok");
+   else if(completed)cloudStatus(completed+" modifiche inviate · "+left+" ancora in attesa","warn");
+   if(completed){renderDailyForm();renderDaysList();renderArchive();}
+  }finally{gifuPendingFlushBusy=false;}
+ }
+ window.gifuFlushPendingCloudPatches=gifuFlushPendingCloudPatches;
  window.gifuServerSaveDaily=async function(args){
   if(!navigator.onLine)throw new Error("Connessione al server assente: nessuna modifica è stata salvata.");
   let waitCount=0;
@@ -6832,7 +6891,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
    const remote=remoteResult.archive,records=cloudClone(remote?.records||{});
    records[args.month_id]??={};records[args.month_id][String(args.day)]??={};
    Object.assign(records[args.month_id][String(args.day)],args.patch||{});
-   const saved=await cloudCall({action:"save",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily",records,facility_settings:remote?.facility_settings||args.facility_settings||{},expected_version:Number(remote?.version)||0,event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+   const saved=await cloudCall({action:"save",facility_ref:args.facility_ref,season_type:args.season_type,operational_year:args.operational_year,page:"daily",records,facility_settings:remote?.facility_settings||args.facility_settings||{},expected_version:Number(remote?.version)||0,event_id:args.event_id||crypto.randomUUID(),device_label:args.device_label||(navigator.userAgent||"Dispositivo").slice(0,160)});
    if(saved.conflict)throw new Error("Archivio modificato da un altro dispositivo. Ricarica la giornata e riprova.");
    const key=currentCloudKey(args.facility_ref,args.operational_year,args.season_type);cloudVersions.set(key,Number(saved.version)||0);
    return {records,version:Number(saved.version)||0,facility_settings:remote?.facility_settings||args.facility_settings||{}};
@@ -6923,7 +6982,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  }
  window.gifuQueueCloudSync=function(){clearTimeout(cloudTimer);cloudTimer=setTimeout(()=>cloudSyncCurrent(),1800)};
  window.gifuSyncNow=function(){return cloudSyncCurrent({pull:true})};
- window.addEventListener("online",()=>cloudSyncCurrent({pull:true,silentPermissionErrors:true}));
+ window.addEventListener("online",async()=>{await gifuFlushPendingCloudPatches();await cloudSyncCurrent({pull:true,silentPermissionErrors:true});});
 
   // Misura il badge in base ai pulsanti reali. Condiviso tra accesso admin diretto e operatore.
   function gifuFitAdminBadgeToButtons(){
