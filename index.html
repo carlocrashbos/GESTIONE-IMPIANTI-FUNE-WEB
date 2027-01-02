@@ -6796,7 +6796,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  const $=id=>document.getElementById(id);
  function db(){if(!window.supabase?.createClient)throw new Error("Servizio di autenticazione non caricato: verifica la connessione.");if(!client)client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});return client;}
  const cloudVersions=new Map();let cloudTimer=null,cloudBusy=false,cloudAgain=false,cloudMessageTimer=null;
- let realtimeChannel=null,realtimeTopic="",realtimeRefreshTimer=null;
+ let realtimeChannel=null,realtimeTopic="",realtimeRefreshTimer=null,cloudAgainPull=false;
  async function ensureArchiveRealtime(fac,year,season){
   const topic="gifu-archive:"+encodeURIComponent(fac)+":"+season+":"+String(year);
   if(realtimeChannel&&realtimeTopic===topic)return;
@@ -6871,7 +6871,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
  }
  async function cloudSyncCurrent(options={}){
   try{await (window.gifuAppStateReady||Promise.resolve())}catch(_){}
-  if(cloudBusy){cloudAgain=true;return}cloudBusy=true;
+  if(cloudBusy){cloudAgain=true;if(options.pull)cloudAgainPull=true;return}cloudBusy=true;
   try{
    const {data:sessionResult,error:sessionError}=await db().auth.getSession();if(sessionError)throw sessionError;if(!sessionResult.session)return;
    const fac=appState.selectedFacility,year=Number(appState.seasonYear),season=appState.selectedSeason;
@@ -6934,7 +6934,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
    // quando l'utente conferma davvero un salvataggio, tramite gifuServerSaveDaily.
    console.warn("Sincronizzazione automatica non completata; nessun avviso mostrato durante la navigazione.",e);
   }
-  finally{cloudBusy=false;if(cloudAgain){cloudAgain=false;cloudSyncCurrent()}}
+  finally{cloudBusy=false;if(cloudAgain){const mustPull=cloudAgainPull;cloudAgain=false;cloudAgainPull=false;cloudSyncCurrent(mustPull?{pull:true,realtime:true}:{})}}
  }
  window.gifuQueueCloudSync=function(){clearTimeout(cloudTimer);cloudTimer=setTimeout(()=>cloudSyncCurrent(),1800)};
  window.gifuSyncNow=function(){return cloudSyncCurrent({pull:true})};
