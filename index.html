@@ -6482,10 +6482,11 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       adminChallengeId = null;
       const aal = await getAalState();
       if (aal.currentLevel !== "aal2") throw new Error("La verifica non ha raggiunto il livello AAL2.");
+      const accessEvent=await c.functions.invoke("gifu-user-login", { body: { action: "admin_event", event_type: "login", device_label: (navigator.userAgent || "Dispositivo amministratore").slice(0,160) } });
+      if(accessEvent.error||accessEvent.data?.success!==true)throw new Error(accessEvent.data?.error||accessEvent.error?.message||"Storico accessi non ha confermato il login. Accesso amministratore non completato.");
       showSection("adminWorkspace");
-      el("adminIdentity").textContent = "Amministratore principale autenticato · MFA verificata.";
-      status("Accesso amministratore autorizzato.", "ok");
-      try { await c.functions.invoke("gifu-user-login", { body: { action: "admin_event", event_type: "login", device_label: (navigator.userAgent || "Dispositivo amministratore").slice(0,160) } }); } catch (_) {}
+      el("adminIdentity").textContent = "Amministratore autenticato · MFA verificata.";
+      status("Accesso amministratore autorizzato e registrato nello storico.", "ok");
       await adminLoadUsers();
     } catch (e) { status(e.message || "Verifica MFA non riuscita.", "error"); }
     finally { adminBusy = false; el("adminMfaBtn").disabled = false; }
@@ -6943,16 +6944,19 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       window.dispatchEvent(new CustomEvent("gifu-admin-logout"));
       return;
     }
+    let logoutAuditWarning="";
     try {
-      await getClient().functions.invoke("gifu-user-login", { body: { action: "admin_event", event_type: "logout", device_label: (navigator.userAgent || "Dispositivo amministratore").slice(0,160) } });
-    } catch (_) {}
-    try { await getClient().auth.signOut({scope:"local"}); } catch (_) {}
+      const event=await getClient().functions.invoke("gifu-user-login", { body: { action: "admin_event", event_type: "logout", device_label: (navigator.userAgent || "Dispositivo amministratore").slice(0,160) } });
+      if(event.error||event.data?.success!==true)logoutAuditWarning=event.data?.error||event.error?.message||"Storico accessi non ha confermato il logout.";
+    } catch (error) { logoutAuditWarning=error?.message||"Storico accessi non raggiungibile."; }
+    try { await getClient().auth.signOut({scope:"local"}); } catch (error) { logoutAuditWarning=logoutAuditWarning||error?.message||"Chiusura sessione locale non confermata."; }
     const landing=el("gifuStartScreen"); if(landing) landing.classList.remove("gifu-start-hidden","gifu-subwindow-open");
     const who=el("gifuLoggedUser"); if(who){who.textContent="";who.style.display="none";}
     const logout=el("gifuLogoutBtn"); if(logout){logout.dataset.role="";logout.style.display="none";}
     window.gifuOperatorPermissions=null;
     el("adminPassword").value="";
     window.dispatchEvent(new CustomEvent("gifu-admin-logout"));
+    if(logoutAuditWarning)alert("Sei uscito dall'area amministratore, ma lo storico accessi potrebbe non aver registrato il logout: "+logoutAuditWarning);
   };
 })();
 </script>
