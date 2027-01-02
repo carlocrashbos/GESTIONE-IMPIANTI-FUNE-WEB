@@ -3805,8 +3805,15 @@ table.excel-sheet th.preview-tend-right {
   window.gifuSignCurrentDay=async function(){
     const p=window.gifuOperatorPermissions||{},admin=p.role==="admin"||p.role==="co_admin";
     if(!admin&&p["features.sign_day"]!==true){showToast("Non hai il permesso di firma.");return;}
-    const m=MONTHS[appState.activeMonthIdx],fac=appState.selectedFacility,year=Number(appState.seasonYear);
+    const m=MONTHS[appState.activeMonthIdx],fac=appState.selectedFacility,year=Number(appState.seasonYear),day=String(appState.activeDay);
     if(!fac||!m||!Number.isInteger(year))return;
+    const queuedPatches=(appState.pendingCloudPatches||[]).filter(item=>item.facility_ref===fac&&item.season_type===appState.selectedSeason&&Number(item.operational_year)===year&&item.month_id===m.id&&String(item.day)===day);
+    const queuedAttachments=(appState.pendingAttachmentUploads||[]).filter(item=>item.facility_ref===fac&&item.season_type===appState.selectedSeason&&Number(item.operational_year)===year&&item.month_id===m.id&&String(item.day_id)===day);
+    if(queuedPatches.length||queuedAttachments.length){
+      showToast("Firma non disponibile: questa giornata ha ancora "+(queuedPatches.length+queuedAttachments.length)+" modifica/e o allegato/i in attesa di sincronizzazione. Ricollega il dispositivo e attendi la conferma.");
+      return;
+    }
+    if(!navigator.onLine){showToast("Per firmare la giornata è necessaria la connessione al server.");return;}
     if(!confirm("Confermi la firma della giornata? Dopo la firma, le modifiche saranno bloccate."))return;
     try{
       const result=await window.gifuCloudCall({action:"sign_day",facility_ref:fac,season_type:appState.selectedSeason,operational_year:year,month_id:m.id,day_id:String(appState.activeDay),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
