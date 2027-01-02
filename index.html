@@ -7076,6 +7076,28 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   });
   return sameJson(clean(a),clean(b));
  }
+ // Fallback di persistenza disponibile anche al runtime cloud.
+ // Usa il getter globale dbHandle esposto dal modulo archivio principale.
+ if(typeof window.gifuPersistStateNow!=="function"){
+  window.gifuPersistStateNow=async function(){
+   if(window.gifuAppStateReady) await window.gifuAppStateReady;
+   const state=window.gifuAppState;
+   if(!state||typeof state!=="object")throw new Error("Stato locale non ancora disponibile");
+   const dbHandle=window.dbHandle;
+   if(dbHandle&&typeof dbHandle.transaction==="function"){
+    await new Promise((resolve,reject)=>{
+     let tx;
+     try{tx=dbHandle.transaction("appState","readwrite");tx.objectStore("appState").put(state,"main");}
+     catch(error){reject(error);return;}
+     tx.oncomplete=()=>resolve();
+     tx.onerror=()=>reject(tx.error||new Error("Salvataggio IndexedDB non riuscito"));
+     tx.onabort=()=>reject(tx.error||new Error("Salvataggio IndexedDB annullato"));
+    });
+   }else{
+    localStorage.setItem("registro_impianti_unificato_v2",JSON.stringify(state));
+   }
+  };
+ }
  async function cloudCall(body){const c=db();let payload=body;if(body?.action==="save"&&body.records){const records=cloudClone(body.records);for(const days of Object.values(records)){if(!days||typeof days!=="object")continue;for(const record of Object.values(days)){for(const attachment of (Array.isArray(record?.allegati)?record.allegati:[])){if(attachment?.object_path){delete attachment.cachedData;delete attachment.data;}}}}const markerMap=window.gifuAppState.cloudResetMarkers||{};payload={...body,records,reset_marker:markerMap[body.facility_ref]??null};}const {data,error}=await c.functions.invoke("gifu-shared-archive",{body:payload});if(error){let msg=error.message||"Errore sincronizzazione";try{const x=await error.context?.clone?.().json();if(x?.error)msg=x.error}catch(_){}throw new Error(msg)}if(data?.error)throw new Error(data.error);if(body?.action==="get"&&Object.prototype.hasOwnProperty.call(data||{},"reset_marker")){const facility=String(body.facility_ref||""),season=String(body.season_type||""),year=Number(body.operational_year),marker=data.reset_marker||null;window.gifuAppState.cloudResetMarkers=window.gifuAppState.cloudResetMarkers||{};const previous=window.gifuAppState.cloudResetMarkers[facility];const changed=previous!==marker&&(previous!==undefined||marker!==null);if(changed){if(window.gifuAppState.records)delete window.gifuAppState.records[facility];window.gifuAppState.pendingCloudPatches=(window.gifuAppState.pendingCloudPatches||[]).filter(item=>item.facility_ref!==facility);window.gifuAppState.pendingAttachmentUploads=(window.gifuAppState.pendingAttachmentUploads||[]).filter(item=>item.facility_ref!==facility);if(window.gifuAppState.cloudSyncMeta)for(const key of Object.keys(window.gifuAppState.cloudSyncMeta))if(key.startsWith(facility+"|"))delete window.gifuAppState.cloudSyncMeta[key];const signatures={...(window.gifuAppState.dailySignatures||{})};for(const signatureKey of Object.keys(signatures))if(signatureKey.startsWith(facility+"|"))delete signatures[signatureKey];window.gifuAppState.dailySignatures=signatures;window.gifuDailySignatureMap=signatures;for(const key of [...cloudVersions.keys()])if(key.startsWith(facility+"|"))cloudVersions.delete(key);cloudStatus("Reset remoto rilevato: copie locali e code precedenti dell'impianto eliminate prima della sincronizzazione.","warn");}window.gifuAppState.cloudResetMarkers[facility]=marker;try{if(typeof window.gifuPersistStateNow==="function")await window.gifuPersistStateNow();else throw new Error("Servizio di salvataggio locale non disponibile");}catch(storageError){throw new Error("Impossibile aggiornare la protezione del reset remoto: "+(storageError?.message||"errore memoria"));}if(changed)throw new Error("Reset remoto rilevato: copia locale precedente e operazioni pendenti eliminate. Esegui una nuova sincronizzazione per caricare lo stato aggiornato.");}if(data&&Array.isArray(data.signatures)){const map={...(window.gifuAppState.dailySignatures||{})};for(const item of data.signatures){const key=[body.facility_ref,body.season_type,Number(body.operational_year),item.month_id,String(item.day_id)].join("|");map[key]=item;}window.gifuAppState.dailySignatures=map;window.gifuDailySignatureMap=map;try{if(typeof window.gifuPersistStateNow==="function")await window.gifuPersistStateNow();else throw new Error("Servizio di salvataggio locale non disponibile");}catch(e){console.warn("Impossibile salvare localmente lo stato delle firme:",e);}}return data;}
  window.gifuCloudCall=cloudCall;
  window.gifuGetSeasonBucket=getSeasonBucket;
