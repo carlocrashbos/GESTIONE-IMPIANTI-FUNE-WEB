@@ -5136,10 +5136,31 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     if (!localEditAllowed("allegati")) { event.target.value=""; rejectLocalEdit("allegati"); return; }
     const files=Array.from(event.target.files||[]);if(!files.length)return;
     const m=MONTHS[appState.activeMonthIdx],sYear=Number(appState.seasonYear),fac=appState.selectedFacility,day=String(appState.activeDay);
-    if(!navigator.onLine){showToast("Per caricare un nuovo allegato serve la connessione. I file già scaricati restano disponibili offline.");event.target.value="";return;}
     const rec=getDayRecord(fac,sYear,m.id,appState.activeDay),additions=[];
     try{
       const client=window.gifuOperatorSupabaseClient;
+      if(!navigator.onLine){
+        const queued=[];
+        for(const file of files){
+          let blob=file,mime=file.type||"application/octet-stream";
+          if(mime.startsWith("image/")){const data=await compressImageToDataURL(file,1280,0.78);blob=await (await fetch(data)).blob();mime="image/jpeg";}
+          if(blob.size>8*1024*1024)throw new Error("Il file "+file.name+" supera il limite di 8 MB.");
+          const cachedData=await readFileAsDataURL(blob),localId=crypto.randomUUID();
+          queued.push({id:localId,facility_ref:fac,season_type:appState.selectedSeason,operational_year:sYear,month_id:m.id,day_id:day,name:file.name||"Allegato",type:mime,size:blob.size,cachedData,created_at:new Date().toISOString()});
+          additions.push({local_id:localId,name:file.name||"Allegato",type:mime,cachedData,pending_upload:true,addedAt:new Date().toISOString()});
+        }
+        const updated=[...(rec.allegati||[]),...additions];
+        const bucket=window.gifuGetSeasonBucket?.(fac,sYear,appState.selectedSeason);
+        if(!bucket)throw new Error("Archivio locale non disponibile: allegati non salvati.");
+        bucket[m.id]??={};bucket[m.id][day]??={};bucket[m.id][day].allegati=updated;
+        appState.pendingAttachmentUploads=Array.isArray(appState.pendingAttachmentUploads)?appState.pendingAttachmentUploads:[];
+        appState.pendingAttachmentUploads.push(...queued);
+        if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
+        renderModalAttachments(bucket[m.id][day]);renderInlineAttachments(bucket[m.id][day]);
+        cloudStatus("Offline: "+queued.length+" allegato/i conservato/i sul dispositivo, in attesa di caricamento","warn");
+        showToast("Allegati salvati in locale · invio al server al ritorno della connessione");
+        return;
+      }
       if(!client)throw new Error("Sessione archivio non pronta. Rientra nell'app e riprova.");
       for(const file of files){
         let blob=file,mime=file.type||"application/octet-stream";
@@ -7005,6 +7026,68 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
    if(completed){renderDailyForm();renderDaysList();renderArchive();}
   }finally{gifuPendingFlushBusy=false;}
  }
+ async function gifuFlushPendingAttachmentUploads(){
+  if(!navigator.onLine||gifuPendingAttachmentBusy)return;
+  try{await (window.gifuAppStateReady||Promise.resolve())}catch(_){}
+  const queue=Array.isArray(appState.pendingAttachmentUploads)?appState.pendingAttachmentUploads:[];
+  if(!queue.length)return;
+  const client=window.gifuOperatorSupabaseClient;if(!client)return;
+  gifuPendingAttachmentBusy=true;let completed=0;
+  try{
+   for(const item of [...queue]){
+    if(!navigator.onLine)break;
+    try{
+     let objectPath=item.object_path||"",bucketName=item.storage_bucket||"gifu-daily-attachments";
+     if(!objectPath){
+      if(!item.cachedData)throw new Error("Contenuto locale dell'allegato mancante.");
+      const blob=await (await fetch(item.cachedData)).blob();
+      const prepared=await cloudCall({action:"attachment_create_upload",facility_ref:item.facility_ref,season_type:item.season_type,operational_year:item.operational_year,month_id:item.month_id,day_id:item.day_id,file_name:item.name,file_size:blob.size,mime_type:item.type,page:"daily"});
+      if(!prepared?.success||!prepared.path||!prepared.token)throw new Error("Preparazione caricamento non riuscita.");
+      objectPath=prepared.path;bucketName=prepared.bucket||bucketName;
+      item.object_path=objectPath;item.storage_bucket=bucketName;
+      if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
+      const {error:uploadError}=await client.storage.from(bucketName).uploadToSignedUrl(objectPath,prepared.token,blob,{contentType:item.type,upsert:false});
+      if(uploadError)throw new Error("Caricamento non riuscito: "+uploadError.message);
+     }
+     if(item.upload_confirmed!==true){
+      const confirm=await cloudCall({action:"attachment_confirm_upload",facility_ref:item.facility_ref,season_type:item.season_type,operational_year:item.operational_year,month_id:item.month_id,day_id:item.day_id,object_path:objectPath,file_name:item.name,mime_type:item.type,file_size:item.size,page:"daily",device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+      if(!confirm?.success)throw new Error("Conferma allegato non riuscita.");
+      item.upload_confirmed=true;
+      if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
+     }
+     const bucket=window.gifuGetSeasonBucket?.(item.facility_ref,item.operational_year,item.season_type);
+     const record=bucket?.[item.month_id]?.[String(item.day_id)];
+     if(!record)throw new Error("Giornata locale non trovata: allegato mantenuto in coda.");
+     const attachments=Array.isArray(record.allegati)?record.allegati:[];
+     const target=attachments.find(a=>a.local_id===item.id);
+     if(!target){appState.pendingAttachmentUploads=appState.pendingAttachmentUploads.filter(x=>x.id!==item.id);if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));completed++;continue;}
+     const finalized={...target,storage_bucket:bucketName,object_path:objectPath,pending_upload:false};
+     delete finalized.local_id;
+     const next=attachments.map(a=>a.local_id===item.id?finalized:a);
+     const saved=await window.gifuServerSaveDaily({facility_ref:item.facility_ref,season_type:item.season_type,operational_year:item.operational_year,month_id:item.month_id,day:String(item.day_id),patch:{allegati:next},facility_settings:appState.facilitySettings?.[item.facility_ref]||{},event_id:crypto.randomUUID(),device_label:(navigator.userAgent||"Dispositivo").slice(0,160)});
+     if(!saved||!Number.isInteger(Number(saved.version)))throw new Error("Il server non ha confermato il salvataggio del riferimento allegato.");
+     window.gifuSetSeasonBucket(item.facility_ref,item.operational_year,item.season_type,saved.records||{});
+     const localBucket=window.gifuGetSeasonBucket(item.facility_ref,item.operational_year,item.season_type);
+     localBucket[item.month_id]??={};localBucket[item.month_id][String(item.day_id)]??={};
+     localBucket[item.month_id][String(item.day_id)].allegati=next;
+     appState.pendingAttachmentUploads=appState.pendingAttachmentUploads.filter(x=>x.id!==item.id);
+     const key=[item.facility_ref,Number(item.operational_year),item.season_type].join("|");
+     appState.cloudSyncMeta??={};appState.cloudSyncMeta[key]={baseRecords:JSON.parse(JSON.stringify(saved.records||{})),baseVersion:Number(saved.version),conflict:false};
+     if(dbHandle)await idbPut("main",appState);else localStorage.setItem(STORAGE_KEY,JSON.stringify(appState));
+     completed++;
+    }catch(error){
+     cloudStatus("Allegato ancora in attesa: "+(error?.message||"errore di caricamento")+". Il file resta conservato sul dispositivo.","warn");
+     break;
+    }
+   }
+   if(completed){renderDailyForm();renderDaysList();renderArchive();}
+   const left=(appState.pendingAttachmentUploads||[]).length;
+   if(completed&&left===0)cloudStatus("Allegati sincronizzati · "+completed+" file caricati","ok");
+   else if(completed)cloudStatus("Caricati "+completed+" allegati · "+left+" ancora in attesa","warn");
+  }finally{gifuPendingAttachmentBusy=false;}
+ }
+ let gifuPendingAttachmentBusy=false;
+ window.gifuFlushPendingAttachmentUploads=gifuFlushPendingAttachmentUploads;
  window.gifuFlushPendingCloudPatches=gifuFlushPendingCloudPatches;
  window.gifuServerSaveDaily=async function(args){
   if(!navigator.onLine)throw new Error("Connessione al server assente: nessuna modifica è stata salvata.");
@@ -7060,6 +7143,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   if(cloudBusy){cloudAgain=true;return}cloudBusy=true;
   try{
    const {data:sessionResult,error:sessionError}=await db().auth.getSession();if(sessionError)throw sessionError;if(!sessionResult.session)return;
+   if((appState.pendingAttachmentUploads||[]).length){cloudStatus("Allegati offline in attesa: sincronizzazione archivio sospesa per evitare riferimenti incompleti.","warn");return;}
    const fac=appState.selectedFacility,year=Number(appState.seasonYear),season=appState.selectedSeason;
    if(!fac||!Number.isInteger(year)||!['estate','inverno'].includes(season))return;
    const key=currentCloudKey(fac,year,season),local=getSeasonBucket(fac,year,season),localHas=hasSeasonData(local);
@@ -7127,12 +7211,14 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
    // Le modifiche giornaliere offline hanno precedenza sul normale push/pull:
    // prima si svuota la coda, poi si riconcilia l'archivio completo.
    try{await gifuFlushPendingCloudPatches();}catch(error){console.warn("Coda offline ancora in attesa:",error);}
+   try{await gifuFlushPendingAttachmentUploads();}catch(error){console.warn("Allegati offline ancora in attesa:",error);}
+   if((appState.pendingAttachmentUploads||[]).length)return;
    await cloudSyncCurrent();
   },1800);
  };
  window.gifuSyncNow=async function(){await gifuFlushPendingCloudPatches();return cloudSyncCurrent({pull:true})};
- setTimeout(()=>gifuFlushPendingCloudPatches(),1800);
- window.addEventListener("online",async()=>{await gifuFlushPendingCloudPatches();await cloudSyncCurrent({pull:true,silentPermissionErrors:true});});
+ setTimeout(async()=>{await gifuFlushPendingCloudPatches();await gifuFlushPendingAttachmentUploads();},1800);
+ window.addEventListener("online",async()=>{await gifuFlushPendingCloudPatches();await gifuFlushPendingAttachmentUploads();await cloudSyncCurrent({pull:true,silentPermissionErrors:true});});
 
   // Misura il badge in base ai pulsanti reali. Condiviso tra accesso admin diretto e operatore.
   function gifuFitAdminBadgeToButtons(){
