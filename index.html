@@ -6983,7 +6983,15 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
   }
   finally{cloudBusy=false;if(cloudAgain){cloudAgain=false;cloudSyncCurrent()}}
  }
- window.gifuQueueCloudSync=function(){clearTimeout(cloudTimer);cloudTimer=setTimeout(()=>cloudSyncCurrent(),1800)};
+ window.gifuQueueCloudSync=function(){
+  clearTimeout(cloudTimer);
+  cloudTimer=setTimeout(async()=>{
+   // Le modifiche giornaliere offline hanno precedenza sul normale push/pull:
+   // prima si svuota la coda, poi si riconcilia l'archivio completo.
+   try{await gifuFlushPendingCloudPatches();}catch(error){console.warn("Coda offline ancora in attesa:",error);}
+   await cloudSyncCurrent();
+  },1800);
+ };
  window.gifuSyncNow=async function(){await gifuFlushPendingCloudPatches();return cloudSyncCurrent({pull:true})};
  setTimeout(()=>gifuFlushPendingCloudPatches(),1800);
  window.addEventListener("online",async()=>{await gifuFlushPendingCloudPatches();await cloudSyncCurrent({pull:true,silentPermissionErrors:true});});
