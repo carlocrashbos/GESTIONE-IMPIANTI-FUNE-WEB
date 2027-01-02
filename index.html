@@ -6128,6 +6128,10 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
     const { data: sessionData, error: sessionError } = await c.auth.getSession();
     if (sessionError) throw sessionError;
     if (!sessionData?.session) throw new Error("Sessione amministratore scaduta. Riapri l'area amministratore.");
+    // Refresh esplicito: dopo la verifica TOTP l'istanza potrebbe avere ancora in memoria un JWT AAL1.
+    const { data: refreshed, error: refreshError } = await c.auth.refreshSession();
+    if (refreshError) throw refreshError;
+    if (!refreshed?.session) throw new Error("Sessione amministratore scaduta. Accedi nuovamente.");
     const { data: aal, error: aalError } = await c.auth.mfa.getAuthenticatorAssuranceLevel();
     if (aalError) throw aalError;
     if (aal.currentLevel !== "aal2") throw new Error("La sessione amministratore non risulta verificata con MFA. Riapri l'area amministratore e completa la verifica.");
