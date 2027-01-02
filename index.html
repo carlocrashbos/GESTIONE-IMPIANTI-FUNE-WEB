@@ -5334,8 +5334,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       a.href=url;a.download=`Backup_Completo_Impianti_A_Fune_${new Date().toISOString().slice(0,10)}.json`;
       a.style.display="none";document.body.appendChild(a);a.click();a.remove();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
-      showToast("Backup verificato · allegati locali "+localAttachments.valid+" · centrali "+remote.backup.embedded_attachments.items);
-      alert("Backup completo preparato e verificato.\n\nAllegati locali: "+localAttachments.valid+"\nAllegati centrali incorporati: "+remote.backup.embedded_attachments.items+"\nFile Storage: "+(remote.backup.attachments||[]).length+"\nTabelle centrali: "+Object.keys(remote.backup.tables).length+"\n\nVerifica che il file sia presente nei Download. Non procedere a reset se il download non è riuscito.");
+      showToast("Backup verificato · allegati locali "+localAttachments.valid+" · centrali "+remote.backup.embedded_attachments.attachment_items);
+      alert("Backup completo preparato e verificato.\n\nAllegati locali: "+localAttachments.valid+"\nAllegati centrali incorporati: "+remote.backup.embedded_attachments.attachment_items+"\nFile Storage: "+(remote.backup.attachments||[]).length+"\nTabelle centrali: "+Object.keys(remote.backup.tables).length+"\n\nVerifica che il file sia presente nei Download. Non procedere a reset se il download non è riuscito.");
     } catch(error) {
       console.error("Backup completo non riuscito:",error);
       alert("Backup NON completato. Nessun reset deve essere eseguito.\\n\\n"+String(error?.message||error));
