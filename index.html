@@ -5282,10 +5282,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       if (dbHandle) await idbPut("main", appState);
       else localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
       if (!navigator.onLine) throw new Error("Per il backup completo serve la connessione: nessun file è stato generato.");
-      const {data:sessionResult,error:sessionError}=await db().auth.getSession();
-      if(sessionError)throw sessionError;
-      if(!sessionResult?.session)throw new Error("Accedi con un account amministratore per esportare anche il backup centrale.");
-      const remote=await cloudCall({action:"backup_export"});
+      if(typeof window.gifuCloudCall!=="function")throw new Error("Collegamento Supabase non disponibile. Ricarica l'applicazione e riprova.");
+      const remote=await window.gifuCloudCall({action:"backup_export"});
       if(remote?.success!==true||!remote.backup?.tables||remote.backup.attachments_complete!==true)throw new Error(remote?.error||"Backup centrale non verificato.");
       const backup={
         format:"gifu-complete-backup-v1",
@@ -5338,10 +5336,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
           if(!imported.local?.state?.records || !Array.isArray(imported.local.state.facilities) || !imported.server?.tables || imported.server.attachments_complete!==true || requiredBackupTables.some(name=>!Array.isArray(imported.server.tables[name]))) throw new Error("Backup completo non valido: una o più tabelle mancano o hanno un formato errato, oppure gli allegati non sono verificati.");
           if(!confirm("Hai selezionato un backup COMPLETO. Il ripristino reinserirà gli archivi centrali e sostituirà i dati locali di questo dispositivo. Gli account e gli storici amministrativi attuali saranno preservati. Vuoi continuare?"))return;
           if(!navigator.onLine)throw new Error("Per il ripristino centrale serve la connessione.");
-          const {data:sessionResult,error:sessionError}=await db().auth.getSession();
-          if(sessionError)throw sessionError;
-          if(!sessionResult?.session)throw new Error("Accedi con un account amministratore e completa la verifica MFA.");
-          const restored=await cloudCall({action:"backup_restore",backup:imported,reason:"Ripristino completo richiesto dall'amministratore tramite file selezionato."});
+          if(typeof window.gifuCloudCall!=="function")throw new Error("Collegamento Supabase non disponibile. Ricarica l'applicazione e riprova.");
+          const restored=await window.gifuCloudCall({action:"backup_restore",backup:imported,reason:"Ripristino completo richiesto dall'amministratore tramite file selezionato."});
           if(restored?.success!==true||!restored.local_state)throw new Error(restored?.error||"Ripristino centrale non confermato.");
           appState={...appState,...restored.local_state};
           appState.records=appState.records||{};
@@ -5472,10 +5468,8 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
       if (dbHandle) await idbPut("main", appState);
       else localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
       if (!navigator.onLine) throw new Error("Connessione assente: reset annullato.");
-      const {data:sessionResult,error:sessionError}=await db().auth.getSession();
-      if(sessionError)throw sessionError;
-      if(!sessionResult?.session)throw new Error("Accedi come amministratore e completa la verifica MFA.");
-      const backupResult=await cloudCall({action:"backup_export"});
+      if(typeof window.gifuCloudCall!=="function")throw new Error("Collegamento Supabase non disponibile. Ricarica l'applicazione e riprova.");
+      const backupResult=await window.gifuCloudCall({action:"backup_export"});
       if(backupResult?.success!==true||!backupResult.backup?.tables||backupResult.backup.attachments_complete!==true)throw new Error(backupResult?.error||"Backup centrale non verificato: reset annullato.");
       const backup={
         format:"gifu-complete-backup-v1",created_at:new Date().toISOString(),
@@ -5492,7 +5486,7 @@ html.apk-compact-font #previewStack td.cell-date .date-fit-text {
         alert("Reset annullato. Nessun dato è stato cancellato.");
         return;
       }
-      const resetResult=await cloudCall({action:"reset_operational_scope",facility_ref:null,reason:"Reset totale richiesto dall'amministratore dopo esportazione backup completo."});
+      const resetResult=await window.gifuCloudCall({action:"reset_operational_scope",facility_ref:null,reason:"Reset totale richiesto dall'amministratore dopo esportazione backup completo."});
       if(resetResult?.success!==true)throw new Error(resetResult?.error||"Reset centrale non confermato.");
       if(resetResult.storage_warning)throw new Error("Reset centrale dei dati eseguito, ma la pulizia degli allegati ha segnalato: "+resetResult.storage_warning+". Il reset locale è stato lasciato intatto per consentire una verifica.");
       const blankState={facilities:[],selectedFacility:"",seasonYear:"",selectedSeason:"estate",activeMonthIdx:0,activeDay:1,records:{},facilitySettings:{}};
