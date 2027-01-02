@@ -3155,6 +3155,8 @@ table.excel-sheet th.preview-tend-right {
   <div id="printSheetContainer"></div>
 <script>
   const STORAGE_KEY = "registro_impianti_unificato_v2";
+  // Bridge esplicito per gli script classici separati (sync/admin) che usano lo stesso archivio.
+  window.STORAGE_KEY = STORAGE_KEY;
   const ALL_MONTHS = [
     {id:"MAGGIO",name:"MAGGIO",monthIndex:4,yearOffset:0,season:"estate"},
     {id:"GIUGNO",name:"GIUGNO",monthIndex:5,yearOffset:0,season:"estate"},
@@ -3216,6 +3218,7 @@ table.excel-sheet th.preview-tend-right {
   };
   // Riferimento esplicito condiviso con i moduli amministrativi caricati in script separati.
   window.gifuAppState = appState;
+  Object.defineProperty(window, "appState", { configurable:true, get:function(){ return appState; }, set:function(value){ appState=value; window.gifuAppState=value; } });
 
   let toastTimer = null;
   function showToast(msg) {
@@ -3251,6 +3254,7 @@ table.excel-sheet th.preview-tend-right {
   const DB_NAME = "RegistroImpiantiDB";
   const DB_VERSION = 2;
   let dbHandle = null;
+  Object.defineProperty(window, "dbHandle", { configurable:true, get:function(){ return dbHandle; }, set:function(value){ dbHandle=value; } });
   let saveTimer = null;
   let saveQueue = Promise.resolve();
   let storageMode = "indexeddb";
